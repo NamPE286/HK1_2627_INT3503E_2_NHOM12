@@ -45,6 +45,20 @@ bun run dev:worker
    ./project/scripts/smoke-live.sh
    ```
 
+## Postman Collection & Newman (Test Production)
+
+- Collection: [`project/postman/lexide-backend.postman_collection.json`](./postman/lexide-backend.postman_collection.json) (6 folders, 44 requests)
+- Production Environment: [`project/postman/lexide-prod.postman_environment.json`](./postman/lexide-prod.postman_environment.json)
+- Local Environment: [`project/postman/lexide-local.postman_environment.json`](./postman/lexide-local.postman_environment.json)
+
+Chạy tự động trên production bằng Newman:
+```bash
+npx --yes newman run project/postman/lexide-backend.postman_collection.json \
+    -e project/postman/lexide-prod.postman_environment.json \
+    --working-dir project/postman \
+    --bail
+```
+
 ## CI/CD (GitHub Actions)
 
 - **CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)): chạy trên mỗi PR và push vào `main` (`verify-two-workers`, `backend-ci`, `frontend-ci`).

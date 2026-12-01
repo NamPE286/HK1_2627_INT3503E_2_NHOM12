@@ -1,0 +1,6 @@
+Chương I. QUY ĐỊNH CHUNG
+Điều 1. Phạm vi điều chỉnh
+1. Văn bản này quy định về kiểm thử tự động trên môi trường production.
+a) Áp dụng cho toàn bộ API của LexIDE Backend.
+Điều 2. Đối tượng áp dụng
+1. Áp dụng đối với mọi workspace hợp lệ.
