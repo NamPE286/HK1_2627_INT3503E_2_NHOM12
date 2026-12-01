@@ -1,0 +1,682 @@
+openapi: 3.1.0
+info:
+    title: Library Service API
+    version: 1.0.0
+    summary: Legal Corpus Documents, Draft Versions, .txt/.docx Import, and Structure Parsing (Cloudflare Worker)
+    description: |
+        Owns `library_db` (Cloudflare D1). Stores workspace-scoped corpus laws and legislative drafts,
+        parses Chapter/Article/Clause/Point outlines via `parser.ts`, supports `.txt` and `.docx` import,
+        maintains monotonically increasing document versions, and publishes `document.created`,
+        `document.updated`, and `document.deleted` via transactional outbox to Cloudflare Queues.
+    contact:
+        name: LexIDE SOA Linter Team
+        email: team@lexide-soa.local
+    license:
+        name: MIT
+        identifier: MIT
+servers:
+    - url: http://localhost:8082
+      description: Library Service
+security:
+    - BearerAuth: []
+tags:
+    - name: Library
+      description: Legal corpus documents, draft versions, .txt/.docx import, and structure parsing
+    - name: Internal
+      description: Internal service-to-service endpoints (never exposed by gateway)
+
+paths:
+    /api/v1/documents:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - $ref: "../common.yaml#/components/parameters/WorkspaceHeader"
+        get:
+            tags:
+                - Library
+            x-owner-service: library-service
+            operationId: library.listDocuments
+            summary: List documents in workspace
+            description: Returns paginated corpus laws and drafts belonging to the workspace specified by `X-Workspace-Id`.
+            parameters:
+                - $ref: "../common.yaml#/components/parameters/LimitParam"
+                - $ref: "../common.yaml#/components/parameters/CursorParam"
+                - name: kind
+                  in: query
+                  required: false
+                  description: Filter by document kind (`CORPUS` or `DRAFT`).
+                  schema:
+                      $ref: "#/components/schemas/DocumentKind"
+                - name: q
+                  in: query
+                  required: false
+                  description: Optional case-insensitive search on title or doc_number.
+                  schema:
+                      type: string
+            responses:
+                "200":
+                    description: Paginated document list.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/DocumentListResponse"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+        post:
+            tags:
+                - Library
+            x-owner-service: library-service
+            operationId: library.createDocument
+            summary: Create a corpus document or draft
+            description: Creates version 1 of a legal document in the target workspace, parses its structural tree, and emits `document.created` via outbox.
+            parameters:
+                - $ref: "../common.yaml#/components/parameters/IdempotencyKeyHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateDocumentRequest"
+            responses:
+                "201":
+                    description: Document created.
+                    headers:
+                        Location:
+                            $ref: "../common.yaml#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "409":
+                    $ref: "../common.yaml#/components/responses/Conflict"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/documents/import:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - $ref: "../common.yaml#/components/parameters/WorkspaceHeader"
+        post:
+            tags:
+                - Library
+            x-owner-service: library-service
+            operationId: library.importDocument
+            summary: Import a .txt or .docx legal document
+            description: Accepts multipart form data with a `.txt` or `.docx` file, extracts UTF-8 legal text, parses Chapter/Article/Clause structure, persists version 1, and emits `document.created`.
+            requestBody:
+                required: true
+                content:
+                    multipart/form-data:
+                        schema:
+                            type: object
+                            required:
+                                - file
+                                - title
+                                - kind
+                            properties:
+                                file:
+                                    type: string
+                                    format: binary
+                                    description: Legal document file (`.txt` or `.docx`).
+                                title:
+                                    type: string
+                                    minLength: 1
+                                    maxLength: 300
+                                kind:
+                                    $ref: "#/components/schemas/DocumentKind"
+                                doc_number:
+                                    type: string
+                                    maxLength: 100
+                                doc_type:
+                                    type: string
+                                    maxLength: 60
+                                issuing_body:
+                                    type: string
+                                    maxLength: 200
+            responses:
+                "201":
+                    description: Document imported and parsed.
+                    headers:
+                        Location:
+                            $ref: "../common.yaml#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "422":
+                    $ref: "../common.yaml#/components/responses/UnprocessableEntity"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/documents/{documentId}:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - $ref: "../common.yaml#/components/parameters/WorkspaceHeader"
+            - name: documentId
+              in: path
+              required: true
+              description: Document UUID.
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Library
+            x-owner-service: library-service
+            operationId: library.getDocument
+            summary: Get document details and parsed outline
+            description: Returns the latest version of a document along with its parsed Chapter/Article/Clause outline.
+            responses:
+                "200":
+                    description: Document details.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+        put:
+            tags:
+                - Library
+            x-owner-service: library-service
+            operationId: library.updateDocument
+            summary: Update document content and increment version
+            description: Creates a new monotonically increasing document version, re-parses the structural outline, and emits `document.updated` via outbox.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/UpdateDocumentRequest"
+            responses:
+                "200":
+                    description: Updated document with incremented version.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+        delete:
+            tags:
+                - Library
+            x-owner-service: library-service
+            operationId: library.deleteDocument
+            summary: Delete a document from the workspace
+            description: Soft-deletes or removes the document and emits `document.deleted` via outbox so downstream caches are invalidated.
+            responses:
+                "204":
+                    description: Document deleted.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/documents/{documentId}/versions:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - $ref: "../common.yaml#/components/parameters/WorkspaceHeader"
+            - name: documentId
+              in: path
+              required: true
+              description: Document UUID.
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Library
+            x-owner-service: library-service
+            operationId: library.listDocumentVersions
+            summary: List document version history
+            description: Returns historical versions of the document in descending version order.
+            parameters:
+                - $ref: "../common.yaml#/components/parameters/LimitParam"
+                - $ref: "../common.yaml#/components/parameters/CursorParam"
+            responses:
+                "200":
+                    description: Version list.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/DocumentVersionListResponse"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /internal/v1/workspaces/{workspaceId}/corpus:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - name: workspaceId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Internal
+            x-internal: true
+            x-owner-service: library-service
+            operationId: library.internalGetWorkspaceCorpus
+            summary: Fetch full corpus snapshot for a workspace (internal)
+            description: Internal endpoint called by `rule-engine-service` to warm or refresh its Cloudflare KV corpus cache.
+            security: []
+            responses:
+                "200":
+                    description: Workspace corpus snapshot.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/WorkspaceCorpusSnapshot"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /internal/v1/documents/{documentId}/snapshot:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - name: documentId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Internal
+            x-internal: true
+            x-owner-service: library-service
+            operationId: library.internalGetDocumentSnapshot
+            summary: Fetch exact document version snapshot (internal)
+            description: Internal endpoint called by `analysis-orchestrator` to load immutable draft content at a specific version.
+            security: []
+            parameters:
+                - name: version
+                  in: query
+                  required: false
+                  schema:
+                      type: integer
+                      minimum: 1
+                - name: workspace_id
+                  in: query
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                "200":
+                    description: Document snapshot.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+components:
+    securitySchemes:
+        BearerAuth:
+            $ref: "../common.yaml#/components/securitySchemes/BearerAuth"
+
+    schemas:
+        DocumentKind:
+            type: string
+            enum:
+                - CORPUS
+                - DRAFT
+
+        OutlineNode:
+            type: object
+            required:
+                - kind
+                - number
+                - title
+                - start_line
+                - end_line
+            properties:
+                kind:
+                    type: string
+                    enum:
+                        - CHAPTER
+                        - ARTICLE
+                        - CLAUSE
+                        - POINT
+                number:
+                    type: string
+                title:
+                    type: string
+                start_line:
+                    type: integer
+                    minimum: 1
+                end_line:
+                    type: integer
+                    minimum: 1
+                children:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/OutlineNode"
+
+        CreateDocumentRequest:
+            type: object
+            required:
+                - title
+                - kind
+                - content
+            properties:
+                title:
+                    type: string
+                    minLength: 1
+                    maxLength: 300
+                kind:
+                    $ref: "#/components/schemas/DocumentKind"
+                content:
+                    type: string
+                    minLength: 1
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                    maxLength: 100
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                    maxLength: 60
+                issuing_body:
+                    type:
+                        - string
+                        - "null"
+                    maxLength: 200
+
+        UpdateDocumentRequest:
+            type: object
+            required:
+                - content
+            properties:
+                title:
+                    type: string
+                    minLength: 1
+                    maxLength: 300
+                content:
+                    type: string
+                    minLength: 1
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                issuing_body:
+                    type:
+                        - string
+                        - "null"
+                change_note:
+                    type:
+                        - string
+                        - "null"
+
+        Document:
+            type: object
+            required:
+                - id
+                - workspace_id
+                - title
+                - kind
+                - version
+                - content
+                - content_hash
+                - article_count
+                - clause_count
+                - point_count
+                - outline
+                - created_at
+                - updated_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                workspace_id:
+                    type: string
+                    format: uuid
+                title:
+                    type: string
+                kind:
+                    $ref: "#/components/schemas/DocumentKind"
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                issuing_body:
+                    type:
+                        - string
+                        - "null"
+                version:
+                    type: integer
+                    minimum: 1
+                content:
+                    type: string
+                content_hash:
+                    type: string
+                article_count:
+                    type: integer
+                    minimum: 0
+                clause_count:
+                    type: integer
+                    minimum: 0
+                point_count:
+                    type: integer
+                    minimum: 0
+                outline:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/OutlineNode"
+                created_at:
+                    type: string
+                    format: date-time
+                updated_at:
+                    type: string
+                    format: date-time
+
+        DocumentSummary:
+            type: object
+            required:
+                - id
+                - workspace_id
+                - title
+                - kind
+                - version
+                - content_hash
+                - article_count
+                - updated_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                workspace_id:
+                    type: string
+                    format: uuid
+                title:
+                    type: string
+                kind:
+                    $ref: "#/components/schemas/DocumentKind"
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                version:
+                    type: integer
+                    minimum: 1
+                content_hash:
+                    type: string
+                article_count:
+                    type: integer
+                    minimum: 0
+                updated_at:
+                    type: string
+                    format: date-time
+
+        DocumentListResponse:
+            type: object
+            required:
+                - items
+                - pagination
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/DocumentSummary"
+                pagination:
+                    $ref: "../common.yaml#/components/schemas/PaginationMeta"
+
+        DocumentVersion:
+            type: object
+            required:
+                - document_id
+                - version
+                - content_hash
+                - article_count
+                - created_at
+            properties:
+                document_id:
+                    type: string
+                    format: uuid
+                version:
+                    type: integer
+                    minimum: 1
+                content_hash:
+                    type: string
+                article_count:
+                    type: integer
+                    minimum: 0
+                change_note:
+                    type:
+                        - string
+                        - "null"
+                created_at:
+                    type: string
+                    format: date-time
+
+        DocumentVersionListResponse:
+            type: object
+            required:
+                - items
+                - pagination
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/DocumentVersion"
+                pagination:
+                    $ref: "../common.yaml#/components/schemas/PaginationMeta"
+
+        WorkspaceCorpusSnapshot:
+            type: object
+            required:
+                - workspace_id
+                - documents
+                - fetched_at
+            properties:
+                workspace_id:
+                    type: string
+                    format: uuid
+                documents:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Document"
+                fetched_at:
+                    type: string
+                    format: date-time
