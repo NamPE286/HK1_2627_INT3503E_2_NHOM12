@@ -1,0 +1,216 @@
+asyncapi: 3.0.0
+info:
+    title: LexIDE SOA Linter — Event-Driven Contract (Week 13 Core)
+    version: 1.0.0
+    description: |
+        Asynchronous event architecture over Cloudflare Queues for Week-13 core services.
+        Every event uses a uniform UUIDv7 envelope (`event_id`, `event_type`, `event_version`,
+        `occurred_at`, `correlation_id`, `workspace_id`, `producer`, `data`).
+        Producers persist events atomically in Cloudflare D1 (`outbox_events`) and relay them to
+        Cloudflare Queues.
+    contact:
+        name: LexIDE SOA Linter Team
+        email: team@lexide-soa.local
+    license:
+        name: MIT
+        url: https://opensource.org/licenses/MIT
+
+servers:
+    cloudflareQueues:
+        host: queues.cloudflare.com
+        protocol: https
+        description: Cloudflare Queues runtime with dedicated DLQs.
+
+channels:
+    workspaceCreated:
+        address: workspace.created
+        description: Emitted by `identity-service` when a workspace is created.
+        messages:
+            WorkspaceCreatedEvent:
+                $ref: "#/components/messages/WorkspaceCreatedEvent"
+    workspaceDeleted:
+        address: workspace.deleted
+        description: Emitted by `identity-service` when a workspace is deleted.
+        messages:
+            WorkspaceDeletedEvent:
+                $ref: "#/components/messages/WorkspaceDeletedEvent"
+    documentCreated:
+        address: document.created
+        description: Emitted by `library-service` when a document is created.
+        messages:
+            DocumentCreatedEvent:
+                $ref: "#/components/messages/DocumentCreatedEvent"
+    documentUpdated:
+        address: document.updated
+        description: Emitted by `library-service` when a document version is updated.
+        messages:
+            DocumentUpdatedEvent:
+                $ref: "#/components/messages/DocumentUpdatedEvent"
+    documentDeleted:
+        address: document.deleted
+        description: Emitted by `library-service` when a document is deleted.
+        messages:
+            DocumentDeletedEvent:
+                $ref: "#/components/messages/DocumentDeletedEvent"
+
+operations:
+    identityPublishWorkspaceCreated:
+        action: send
+        channel:
+            $ref: "#/channels/workspaceCreated"
+        messages:
+            - $ref: "#/channels/workspaceCreated/messages/WorkspaceCreatedEvent"
+    identityPublishWorkspaceDeleted:
+        action: send
+        channel:
+            $ref: "#/channels/workspaceDeleted"
+        messages:
+            - $ref: "#/channels/workspaceDeleted/messages/WorkspaceDeletedEvent"
+    libraryPublishDocumentCreated:
+        action: send
+        channel:
+            $ref: "#/channels/documentCreated"
+        messages:
+            - $ref: "#/channels/documentCreated/messages/DocumentCreatedEvent"
+    libraryPublishDocumentUpdated:
+        action: send
+        channel:
+            $ref: "#/channels/documentUpdated"
+        messages:
+            - $ref: "#/channels/documentUpdated/messages/DocumentUpdatedEvent"
+    libraryPublishDocumentDeleted:
+        action: send
+        channel:
+            $ref: "#/channels/documentDeleted"
+        messages:
+            - $ref: "#/channels/documentDeleted/messages/DocumentDeletedEvent"
+
+components:
+    schemas:
+        EventEnvelopeBase:
+            type: object
+            required:
+                - event_id
+                - event_type
+                - event_version
+                - occurred_at
+                - correlation_id
+                - workspace_id
+                - producer
+                - data
+            properties:
+                event_id:
+                    type: string
+                    format: uuid
+                    description: UUIDv7 event identifier used for consumer inbox deduplication.
+                event_type:
+                    type: string
+                event_version:
+                    type: integer
+                    minimum: 1
+                occurred_at:
+                    type: string
+                    format: date-time
+                correlation_id:
+                    type: string
+                    format: uuid
+                workspace_id:
+                    type: string
+                    format: uuid
+                producer:
+                    type: string
+                    enum:
+                        - identity-service
+                        - library-service
+
+        WorkspaceEventData:
+            type: object
+            required:
+                - workspace_id
+                - name
+            properties:
+                workspace_id:
+                    type: string
+                    format: uuid
+                name:
+                    type: string
+                owner_id:
+                    type: string
+                    format: uuid
+
+        DocumentEventData:
+            type: object
+            required:
+                - document_id
+                - version
+                - kind
+                - title
+                - content_hash
+            properties:
+                document_id:
+                    type: string
+                    format: uuid
+                version:
+                    type: integer
+                    minimum: 1
+                kind:
+                    type: string
+                    enum:
+                        - CORPUS
+                        - DRAFT
+                title:
+                    type: string
+                content_hash:
+                    type: string
+
+    messages:
+        WorkspaceCreatedEvent:
+            name: WorkspaceCreatedEvent
+            contentType: application/json
+            payload:
+                allOf:
+                    - $ref: "#/components/schemas/EventEnvelopeBase"
+                    - type: object
+                      properties:
+                          data:
+                              $ref: "#/components/schemas/WorkspaceEventData"
+        WorkspaceDeletedEvent:
+            name: WorkspaceDeletedEvent
+            contentType: application/json
+            payload:
+                allOf:
+                    - $ref: "#/components/schemas/EventEnvelopeBase"
+                    - type: object
+                      properties:
+                          data:
+                              $ref: "#/components/schemas/WorkspaceEventData"
+        DocumentCreatedEvent:
+            name: DocumentCreatedEvent
+            contentType: application/json
+            payload:
+                allOf:
+                    - $ref: "#/components/schemas/EventEnvelopeBase"
+                    - type: object
+                      properties:
+                          data:
+                              $ref: "#/components/schemas/DocumentEventData"
+        DocumentUpdatedEvent:
+            name: DocumentUpdatedEvent
+            contentType: application/json
+            payload:
+                allOf:
+                    - $ref: "#/components/schemas/EventEnvelopeBase"
+                    - type: object
+                      properties:
+                          data:
+                              $ref: "#/components/schemas/DocumentEventData"
+        DocumentDeletedEvent:
+            name: DocumentDeletedEvent
+            contentType: application/json
+            payload:
+                allOf:
+                    - $ref: "#/components/schemas/EventEnvelopeBase"
+                    - type: object
+                      properties:
+                          data:
+                              $ref: "#/components/schemas/DocumentEventData"

@@ -1,0 +1,24 @@
+{
+    "name": "lexide-soa-linter",
+    "private": true,
+    "workspaces": [
+        "services/*"
+    ],
+    "scripts": {
+        "contracts:build": "./contracts/build-gateway.sh",
+        "contracts:lint": "cd contracts && npx --yes @redocly/cli lint --config redocly.yaml openapi/*.yaml && npx --yes @asyncapi/cli validate asyncapi.yaml",
+        "db:migrate": "./scripts/migrate-local.sh",
+        "dev": "./scripts/dev-wrangler.sh",
+        "test": "bun test services/ tests/",
+        "e2e": "./scripts/e2e.sh"
+    },
+    "devDependencies": {
+        "@cloudflare/workers-types": "^4.20260301.0",
+        "ajv": "^8.17.1",
+        "ajv-formats": "^3.0.1",
+        "hono": "^4.7.5",
+        "js-yaml": "^4.1.0",
+        "typescript": "^5.8.2",
+        "wrangler": "^4.130.0"
+    }
+}

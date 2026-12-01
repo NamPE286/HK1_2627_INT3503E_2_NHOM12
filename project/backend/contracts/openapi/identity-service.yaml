@@ -1,0 +1,651 @@
+openapi: 3.1.0
+info:
+    title: Identity Service API
+    version: 1.0.0
+    summary: Authentication, RS256 JWKS, Refresh Token Rotation, and Workspaces (Cloudflare Worker)
+    description: Owns `identity_db` (Cloudflare D1), RS256 keypair persisted in `IDENTITY_KV`, refresh tokens, RBAC, and workspace membership.
+    contact:
+        name: LexIDE SOA Linter Team
+        email: team@lexide-soa.local
+    license:
+        name: MIT
+        identifier: MIT
+servers:
+    - url: http://localhost:8081
+      description: Identity Service
+security:
+    - BearerAuth: []
+tags:
+    - name: System
+      description: Liveness, readiness, metrics, and JWKS discovery
+    - name: Auth
+      description: RS256 JWT registration, login, refresh token rotation, and logout
+    - name: Workspaces
+      description: Isolated legislative workspaces and membership management
+    - name: Internal
+      x-internal: true
+      description: Internal service-to-service endpoints (never exposed by gateway)
+
+paths:
+    /.well-known/jwks.json:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            x-owner-service: identity-service
+            operationId: identity.getJwks
+            summary: Public RS256 JWKS
+            description: Exposes the active RS256 public key for stateless JWT verification at the gateway.
+            security: []
+            responses:
+                "200":
+                    description: JWKS document.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required:
+                                    - keys
+                                properties:
+                                    keys:
+                                        type: array
+                                        items:
+                                            type: object
+                                            required:
+                                                - kty
+                                                - kid
+                                                - use
+                                                - alg
+                                                - n
+                                                - e
+                                            properties:
+                                                kty:
+                                                    type: string
+                                                kid:
+                                                    type: string
+                                                use:
+                                                    type: string
+                                                alg:
+                                                    type: string
+                                                n:
+                                                    type: string
+                                                e:
+                                                    type: string
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/auth/register:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Auth
+            x-owner-service: identity-service
+            operationId: identity.register
+            summary: Register a new user account
+            description: Creates a new user account with salted password hash.
+            security: []
+            parameters:
+                - $ref: "../common.yaml#/components/parameters/IdempotencyKeyHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/RegisterRequest"
+            responses:
+                "201":
+                    description: User registered.
+                    headers:
+                        Location:
+                            $ref: "../common.yaml#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/UserProfile"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "409":
+                    $ref: "../common.yaml#/components/responses/Conflict"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/auth/login:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Auth
+            x-owner-service: identity-service
+            operationId: identity.login
+            summary: Login and issue RS256 access and refresh tokens
+            description: Authenticates email/password and returns a 15-minute access token and 7-day refresh token.
+            security: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/LoginRequest"
+            responses:
+                "200":
+                    description: Authenticated token pair.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/TokenPairResponse"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/auth/refresh:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Auth
+            x-owner-service: identity-service
+            operationId: identity.refresh
+            summary: Rotate refresh token passed in JSON body
+            description: Accepts `refresh_token` in JSON body, revokes the old token, and issues a rotated token pair.
+            security: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/RefreshTokenRequest"
+            responses:
+                "200":
+                    description: Rotated token pair.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/TokenPairResponse"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "422":
+                    $ref: "../common.yaml#/components/responses/UnprocessableEntity"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/auth/logout:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Auth
+            x-owner-service: identity-service
+            operationId: identity.logout
+            summary: Revoke refresh token passed in JSON body
+            description: Revokes the supplied refresh token in `identity_db`. Stateless access tokens expire naturally after 15 minutes.
+            security: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/RefreshTokenRequest"
+            responses:
+                "204":
+                    description: Refresh token revoked.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "422":
+                    $ref: "../common.yaml#/components/responses/UnprocessableEntity"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/auth/me:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - Auth
+            x-owner-service: identity-service
+            operationId: identity.me
+            summary: Return authenticated user profile
+            description: Returns the current user's identity and role claims.
+            responses:
+                "200":
+                    description: Current user profile.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/UserProfile"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/workspaces:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - Workspaces
+            x-owner-service: identity-service
+            operationId: identity.listWorkspaces
+            summary: List workspaces accessible to caller
+            description: Returns workspaces owned by or shared with the authenticated user.
+            parameters:
+                - $ref: "../common.yaml#/components/parameters/LimitParam"
+                - $ref: "../common.yaml#/components/parameters/CursorParam"
+            responses:
+                "200":
+                    description: Paginated workspace list.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required:
+                                    - data
+                                    - pagination
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: "#/components/schemas/Workspace"
+                                    pagination:
+                                        $ref: "../common.yaml#/components/schemas/PaginationMeta"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+        post:
+            tags:
+                - Workspaces
+            x-owner-service: identity-service
+            operationId: identity.createWorkspace
+            summary: Create a workspace
+            description: Creates a workspace owned by the caller and emits `workspace.created` via transactional outbox.
+            parameters:
+                - $ref: "../common.yaml#/components/parameters/IdempotencyKeyHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateWorkspaceRequest"
+            responses:
+                "201":
+                    description: Workspace created.
+                    headers:
+                        Location:
+                            $ref: "../common.yaml#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Workspace"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "409":
+                    $ref: "../common.yaml#/components/responses/Conflict"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/workspaces/{workspaceId}:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - name: workspaceId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Workspaces
+            x-owner-service: identity-service
+            operationId: identity.getWorkspace
+            summary: Get workspace details
+            description: Retrieves workspace metadata if caller is a member.
+            responses:
+                "200":
+                    description: Workspace details.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Workspace"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+        delete:
+            tags:
+                - Workspaces
+            x-owner-service: identity-service
+            operationId: identity.deleteWorkspace
+            summary: Delete a workspace
+            description: Marks workspace deleted and publishes `workspace.deleted` via transactional outbox for downstream cleanup.
+            responses:
+                "202":
+                    description: Deletion initiated.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Workspace"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/workspaces/{workspaceId}/members/{userId}:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - name: workspaceId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+            - name: userId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        put:
+            tags:
+                - Workspaces
+            x-owner-service: identity-service
+            operationId: identity.upsertMember
+            summary: Add or update workspace member role
+            description: Idempotently assigns OWNER, EDITOR, or VIEWER role in the workspace.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required:
+                                - member_role
+                            properties:
+                                member_role:
+                                    type: string
+                                    enum:
+                                        - OWNER
+                                        - EDITOR
+                                        - VIEWER
+            responses:
+                "200":
+                    description: Member role upserted.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/WorkspaceMember"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /internal/v1/workspaces/{workspaceId}/authorize:
+        x-internal: true
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - name: workspaceId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Internal
+            x-internal: true
+            x-owner-service: identity-service
+            operationId: identity.internalCheckAccess
+            summary: Internal workspace membership verification for gateway
+            description: Verifies whether `user_id` is authorized to read/write inside `workspaceId`.
+            parameters:
+                - name: user_id
+                  in: query
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                "200":
+                    description: Authorization result.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required:
+                                    - allowed
+                                    - role
+                                properties:
+                                    allowed:
+                                        type: boolean
+                                    role:
+                                        type:
+                                            - string
+                                            - "null"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+components:
+    securitySchemes:
+        BearerAuth:
+            $ref: "../common.yaml#/components/securitySchemes/BearerAuth"
+    schemas:
+        RegisterRequest:
+            type: object
+            required:
+                - email
+                - password
+                - full_name
+            properties:
+                email:
+                    type: string
+                    format: email
+                password:
+                    type: string
+                    minLength: 8
+                full_name:
+                    type: string
+                    minLength: 1
+        LoginRequest:
+            type: object
+            required:
+                - email
+                - password
+            properties:
+                email:
+                    type: string
+                    format: email
+                password:
+                    type: string
+                    minLength: 1
+        RefreshTokenRequest:
+            type: object
+            required:
+                - refresh_token
+            properties:
+                refresh_token:
+                    type: string
+                    minLength: 20
+        UserProfile:
+            type: object
+            required:
+                - id
+                - email
+                - full_name
+                - role
+                - created_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                email:
+                    type: string
+                    format: email
+                full_name:
+                    type: string
+                role:
+                    type: string
+                    enum:
+                        - ADMIN
+                        - DRAFTER
+                        - VIEWER
+                created_at:
+                    type: string
+                    format: date-time
+        TokenPairResponse:
+            type: object
+            required:
+                - access_token
+                - refresh_token
+                - token_type
+                - expires_in
+                - user
+            properties:
+                access_token:
+                    type: string
+                refresh_token:
+                    type: string
+                token_type:
+                    type: string
+                    enum:
+                        - Bearer
+                expires_in:
+                    type: integer
+                    minimum: 60
+                user:
+                    $ref: "#/components/schemas/UserProfile"
+        CreateWorkspaceRequest:
+            type: object
+            required:
+                - name
+            properties:
+                name:
+                    type: string
+                    minLength: 1
+                description:
+                    type:
+                        - string
+                        - "null"
+        Workspace:
+            type: object
+            required:
+                - id
+                - owner_user_id
+                - name
+                - status
+                - created_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                owner_user_id:
+                    type: string
+                    format: uuid
+                name:
+                    type: string
+                description:
+                    type:
+                        - string
+                        - "null"
+                status:
+                    type: string
+                    enum:
+                        - ACTIVE
+                        - DELETING
+                created_at:
+                    type: string
+                    format: date-time
+        WorkspaceMember:
+            type: object
+            required:
+                - workspace_id
+                - user_id
+                - member_role
+            properties:
+                workspace_id:
+                    type: string
+                    format: uuid
+                user_id:
+                    type: string
+                    format: uuid
+                member_role:
+                    type: string
+                    enum:
+                        - OWNER
+                        - EDITOR
+                        - VIEWER
