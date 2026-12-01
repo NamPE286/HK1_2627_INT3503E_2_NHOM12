@@ -1,6 +1,5 @@
-import Ajv from "ajv";
+import Ajv2020 from "ajv/dist/2020";
 import addFormats from "ajv-formats";
-import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import yaml from "js-yaml";
 import { readFileSync } from "node:fs";
@@ -8,66 +7,7 @@ import { join } from "node:path";
 import { createGatewayApp } from "../services/gateway/src/index";
 import { createIdentityApp } from "../services/identity-service/src/index";
 import { createLibraryApp } from "../services/library-service/src/index";
-
-function createTestD1(migrationSql: string): D1Database {
-    const db = new Database(":memory:");
-    db.exec(migrationSql);
-
-    const makeStmt = (sql: string, params: unknown[] = []): D1PreparedStatement => ({
-        bind(...values: unknown[]) {
-            return makeStmt(sql, values);
-        },
-        async first<T = Record<string, unknown>>(col?: string): Promise<T | null> {
-            const row = db.query(sql).get(...(params as never[])) as Record<string, unknown> | null;
-            if (!row) {
-                return null;
-            }
-            return (col ? row[col] : row) as T;
-        },
-        async run() {
-            db.query(sql).run(...(params as never[]));
-            return { success: true, meta: {} } as D1Result;
-        },
-        async all<T = Record<string, unknown>>() {
-            const results = db.query(sql).all(...(params as never[])) as T[];
-            return { success: true, results, meta: {} } as D1Result<T>;
-        },
-        async raw() {
-            return [] as never;
-        },
-    });
-
-    return {
-        prepare: (sql: string) => makeStmt(sql),
-        async batch<T = unknown>(stmts: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-            const out: D1Result<T>[] = [];
-            for (const stmt of stmts) {
-                out.push((await stmt.run()) as D1Result<T>);
-            }
-            return out;
-        },
-        async dump() { return new ArrayBuffer(0); },
-        async exec(query: string) { db.exec(query); return { count: 1, duration: 0 }; },
-        withSession() { throw new Error("not implemented"); },
-    } as unknown as D1Database;
-}
-
-function createMemoryKv(): KVNamespace {
-    const store = new Map<string, string>();
-    return {
-        async get(key: string, type?: string) {
-            const raw = store.get(key) ?? null;
-            if (raw === null) {
-                return null;
-            }
-            return type === "json" ? JSON.parse(raw) : raw;
-        },
-        async put(key: string, value: string) { store.set(key, value); },
-        async delete(key: string) { store.delete(key); },
-        async list() { return { keys: [], list_complete: true, cacheStatus: null }; },
-        async getWithMetadata() { return { value: null, metadata: null, cacheStatus: null }; },
-    } as unknown as KVNamespace;
-}
+import { createMemoryKv, createNoopQueue, createTestD1 } from "./helpers/cf-mocks";
 
 interface OpenApiResponseSpec {
     $ref?: string;
@@ -86,7 +26,7 @@ interface OpenApiDoc {
 
 function createOpenApiValidator(specPath: string) {
     const doc = yaml.load(readFileSync(specPath, "utf8")) as OpenApiDoc;
-    const ajv = new Ajv({ allErrors: true, strict: false });
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
     addFormats(ajv);
 
     // Register all schemas under their #/components/schemas/<Name> pointers
@@ -95,6 +35,7 @@ function createOpenApiValidator(specPath: string) {
         components: doc.components ?? { schemas: {} },
     };
     ajv.addSchema(rootSchema);
+    const cache = new Map<string, ReturnType<typeof ajv.compile>>();
 
     return function assertResponseMatchesContract(
         pathKey: string,
@@ -115,11 +56,16 @@ function createOpenApiValidator(specPath: string) {
         const schema = responseSpec.content?.[contentType]?.schema;
         expect(schema).toBeDefined();
 
-        const validate = ajv.compile({
-            $id: `validate:${method}:${pathKey}:${statusCode}:${Math.random()}`,
-            ...schema,
-            components: doc.components,
-        });
+        const cacheKey = `${method}:${pathKey}:${statusCode}`;
+        let validate = cache.get(cacheKey);
+        if (!validate) {
+            validate = ajv.compile({
+                $id: `validate:${cacheKey}`,
+                ...schema,
+                components: doc.components,
+            });
+            cache.set(cacheKey, validate);
+        }
         const valid = validate(payload);
         if (!valid) {
             throw new Error(
@@ -139,19 +85,19 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         const identityEnv = {
             IDENTITY_DB: createTestD1(readFileSync(join(rootDir, "services/identity-service/migrations/0001_init.sql"), "utf8")),
             IDENTITY_KV: createMemoryKv(),
-            WORKSPACE_EVENTS_QUEUE: { async send() {}, async sendBatch() {} } as unknown as Queue<never>,
+            WORKSPACE_EVENTS_QUEUE: createNoopQueue() as unknown as Queue<never>,
         };
 
         const libraryApp = createLibraryApp();
         const libraryEnv = {
             LIBRARY_DB: createTestD1(readFileSync(join(rootDir, "services/library-service/migrations/0001_init.sql"), "utf8")),
-            DOCUMENT_EVENTS_QUEUE: { async send() {}, async sendBatch() {} } as unknown as Queue<never>,
+            DOCUMENT_EVENTS_QUEUE: createNoopQueue() as unknown as Queue<never>,
         };
 
         const gatewayApp = createGatewayApp();
         const gatewayEnv = {
-            RATE_LIMIT_MAX_PER_MIN: "500",
             GATEWAY_KV: createMemoryKv(),
+            RATE_LIMITER: { async limit() { return { success: true }; } },
             IDENTITY: { fetch: (req: RequestInfo | URL, init?: RequestInit) => identityApp.fetch(new Request(req, init), identityEnv) } as unknown as Fetcher,
             LIBRARY: { fetch: (req: RequestInfo | URL, init?: RequestInit) => libraryApp.fetch(new Request(req, init), libraryEnv) } as unknown as Fetcher,
         };

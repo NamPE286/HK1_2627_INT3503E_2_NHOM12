@@ -8,6 +8,11 @@ PORT="${E2E_PORT:-8080}"
 BASE="http://127.0.0.1:${PORT}"
 
 cleanup() {
+    local exit_code=$?
+    if [[ $exit_code -ne 0 && -f "${LOG_FILE:-}" ]]; then
+        echo "=== Wrangler log ($LOG_FILE) ===" >&2
+        cat "$LOG_FILE" >&2 || true
+    fi
     if [[ -n "${WRANGLER_PID:-}" ]]; then
         kill "$WRANGLER_PID" 2>/dev/null || true
         wait "$WRANGLER_PID" 2>/dev/null || true
