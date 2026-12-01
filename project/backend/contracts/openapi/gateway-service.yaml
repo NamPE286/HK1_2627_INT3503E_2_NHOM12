@@ -1,0 +1,136 @@
+openapi: 3.1.0
+info:
+    title: LexIDE SOA Linter — API Gateway
+    version: 1.0.0
+    summary: Unified API Gateway for the 3-Tier Service-Oriented Legal Linter
+    description: |
+        Public API Gateway (`:8080`) exposing the Service-Oriented 3-Tier Legal Linter.
+        Verifies RS256 JWTs via JWKS, enforces per-IP/user rate limits, attaches `X-Correlation-Id`,
+        serves the interactive demo UI (`/demo`), and proxies requests to downstream services.
+
+        ## Gateway Routing Table (Week 13 Core)
+        | Path Prefix | Owning Service | Binding / Runtime |
+        | --- | --- | :---: |
+        | `/healthz`, `/ready`, `/metrics` | `gateway` | Wrangler Primary Worker (`:8080`) |
+        | `/.well-known/jwks.json`, `/api/v1/auth/*`, `/api/v1/workspaces/*` | `identity-service` | Service Binding `IDENTITY` |
+        | `/api/v1/documents/*` | `library-service` | Service Binding `LIBRARY` |
+        | Week 2 (`feat/week2-rule-ai-pipeline`): `/api/v1/lint*`, `/internal/v1/*` | `analysis-orchestrator`, `rule-engine-service`, `ai-inference-service` | Pinned for Week 2 |
+    contact:
+        name: LexIDE SOA Linter Team
+        email: team@lexide-soa.local
+    license:
+        name: MIT
+        identifier: MIT
+servers:
+    - url: http://localhost:8080
+      description: Local Wrangler Multi-Worker API Gateway
+security:
+    - BearerAuth: []
+tags:
+    - name: System
+      description: Liveness, readiness, metrics, and JWKS discovery
+    - name: Auth
+      description: RS256 JWT registration, login, refresh token rotation, and logout
+    - name: Workspaces
+      description: Isolated legislative workspaces and membership management
+    - name: Library
+      description: Legal corpus documents, draft versions, .txt/.docx import, and structure parsing
+
+paths:
+    /healthz:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            x-owner-service: gateway
+            operationId: gateway.healthz
+            summary: Gateway liveness probe
+            description: Returns 200 OK when the gateway process is alive.
+            security: []
+            responses:
+                "200":
+                    description: Gateway is alive.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "../common.yaml#/components/schemas/HealthStatus"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /ready:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            x-owner-service: gateway
+            operationId: gateway.ready
+            summary: Gateway readiness probe
+            description: Verifies JWKS cache availability and downstream service health.
+            security: []
+            responses:
+                "200":
+                    description: Gateway is ready.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "../common.yaml#/components/schemas/ReadinessStatus"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "503":
+                    $ref: "../common.yaml#/components/responses/ServiceUnavailable"
+
+    /metrics:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            x-owner-service: gateway
+            operationId: gateway.metrics
+            summary: Gateway basic operational metrics
+            description: Returns request counts and latency buckets for the gateway.
+            security: []
+            responses:
+                "200":
+                    description: Operational metrics snapshot.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required:
+                                    - service
+                                    - total_requests
+                                properties:
+                                    service:
+                                        type: string
+                                    total_requests:
+                                        type: integer
+                                        minimum: 0
+                                    error_requests:
+                                        type: integer
+                                        minimum: 0
+                                    avg_latency_ms:
+                                        type: number
+                                        minimum: 0
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+components:
+    securitySchemes:
+        BearerAuth:
+            $ref: "../common.yaml#/components/securitySchemes/BearerAuth"
