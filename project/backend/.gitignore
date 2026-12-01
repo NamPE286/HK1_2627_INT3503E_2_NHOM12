@@ -1,0 +1,12 @@
+# Runtime & local secrets (NEVER commit real secrets)
+.env
+!.env.example
+.dev.vars
+services/*/.dev.vars
+.wrangler/
+services/*/.wrangler/
+node_modules/
+services/*/node_modules/
+dist/
+.DS_Store
+*.log
