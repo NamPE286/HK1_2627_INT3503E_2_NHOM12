@@ -1,0 +1,55 @@
+{
+    "$schema": "../../node_modules/wrangler/config-schema.json",
+    "name": "lexide-soa-orchestrator",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-04-01",
+    "workers_dev": false,
+    "preview_urls": false,
+    "observability": {
+        "enabled": true,
+        "traces": {
+            "enabled": true
+        }
+    },
+    "vars": {
+        "SERVICE_NAME": "analysis-orchestrator"
+    },
+    "d1_databases": [
+        {
+            "binding": "ANALYSIS_DB",
+            "database_name": "lexide-soa-analysis-db",
+            "database_id": "ca2db637-0f40-4b23-a374-6c5dddc3b71a",
+            "migrations_dir": "migrations"
+        }
+    ],
+    "services": [
+        {
+            "binding": "RULE_ENGINE",
+            "service": "lexide-soa-rule-engine"
+        },
+        {
+            "binding": "LIBRARY",
+            "service": "lexide-soa-library"
+        }
+    ],
+    "queues": {
+        "producers": [
+            {
+                "binding": "ANALYSIS_REQUESTED_QUEUE",
+                "queue": "lexide-soa-analysis-requested"
+            },
+            {
+                "binding": "ANALYSIS_COMPLETED_QUEUE",
+                "queue": "lexide-soa-analysis-completed"
+            }
+        ],
+        "consumers": [
+            {
+                "queue": "lexide-soa-analysis-results",
+                "max_batch_size": 10,
+                "max_batch_timeout": 1,
+                "dead_letter_queue": "lexide-soa-analysis-results-dlq"
+            }
+        ]
+    }
+}
