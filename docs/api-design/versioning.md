@@ -10,7 +10,7 @@ Tài liệu này xác định lộ trình phát triển gia tăng (**incremental
 
 - **Phiên bản phát hành (`v0` → `v6`)**: Là các cột mốc mở khóa năng lực nghiệp vụ theo từng tầng phụ thuộc từ hạ tầng xác thực/phân quyền → kho văn bản công khai → cấu trúc/hiệu lực → đồ thị quan hệ → workspace/collection → trình soạn thảo/review dự thảo → phân tích tác động & AI.
 - **Chiến lược tương thích ngược (Strictly Additive)**: Mỗi phiên bản kế tiếp **chỉ thêm** tài nguyên (resources), endpoints, trường dữ liệu tùy chọn (optional fields) hoặc giá trị enum mới — **không xóa, không đổi tên, không phá vỡ hợp đồng (contract)** của phiên bản trước. Do đó, toàn bộ lộ trình `v0` → `v6` có thể phục vụ liên tục dưới cùng tiền tố `/api/v1` (tăng phiên bản SemVer minor trong OpenAPI), và chỉ tách sang `/api/v2` khi có thay đổi phá vỡ hợp đồng (*breaking change*).
-- **Quy ước thiết kế URL**: Danh từ số nhiều dạng `kebab-case`, độ sâu lồng nhau tối đa 2 cấp (`/a/{id}/b`, thao tác item phẳng hóa thành `/b/{b_id}`), không chứa động từ trong path (ngoại trừ cụm `/api/auth/*` do Better Auth quản lý). Tác vụ nền nặng dùng mô hình Job bất đồng bộ (`202 Accepted` + polling `GET .../jobs/{job_id}`).
+- **Quy ước thiết kế URL**: Danh từ số nhiều dạng `kebab-case`, độ sâu lồng nhau tối đa 2 cấp (`/a/{id}/b`, thao tác item phẳng hóa thành `/b/{b_id}`), không chứa động từ trong path (bao gồm cụm `/api/v1/auth/*`). Tác vụ nền nặng dùng mô hình Job bất đồng bộ (`202 Accepted` + polling `GET .../jobs/{job_id}`).
 
 ```mermaid
 flowchart LR
@@ -53,21 +53,21 @@ flowchart LR
 #### Resources mới bổ sung
 | Resource | Vai trò & Ràng buộc chính |
 |---|---|
-| `User` | Tài khoản định danh bền vững (`id`, `email` unique, `display_name`, `roles[]`, `user_status`: `ACTIVE\|SUSPENDED`, `created_at`). |
-| `Session / RateLimit` *(Redis / RAM)* | Dữ liệu xác thực tạm thời có TTL lưu qua Better Auth `secondaryStorage` trên Redis (fallback RAM), thu hồi tức thì khi `sign-out` hoặc khóa tài khoản, không tạo bảng SQL. |
+| `User` | Tài khoản định danh bền vững (`id`, `email` unique, `display_name`, `password_hash`, `roles[]`, `user_status`: `ACTIVE\|SUSPENDED`, `created_at`). |
+| `Session / RateLimit` *(Redis / RAM)* | Dữ liệu xác thực tạm thời có TTL lưu trên Redis (fallback RAM), thu hồi tức thì khi đăng xuất hoặc khóa tài khoản, không tạo bảng SQL (`account`/`session`). |
 | `AuditLog` | Bản ghi chỉ đọc (`actor_id`, `action`, `target_type`, `target_id`, `result`, `ip_address`, `created_at`), cấm sửa/xóa qua API và ở tầng DB. |
 
-#### Endpoints bổ sung (`v0`)
-> Quy ước: Các endpoint nghiệp vụ bên dưới dùng tiền tố `/api/v1`, trừ nhóm `/healthz`, `/readyz` và `/api/auth/*`.
+#### Endpoints bổ sung (`1.0`)
+> Quy ước: Các endpoint nghiệp vụ dùng tiền tố `/api/v1`, trừ `/healthz` và `/readyz`.
 
 | Method | Path | Actor / Quyền | Mô tả & Ghi chú thiết kế |
 |---|---|---|---|
 | `GET` | `/healthz` | Public | Liveness probe (tiến trình sống). |
 | `GET` | `/readyz` | Public | Readiness probe (kiểm tra kết nối DB → `503` nếu lỗi). |
-| `POST` | `/api/auth/sign-up/email` | Public | Đăng ký tài khoản (`rate limit`). |
-| `POST` | `/api/auth/sign-in/email` | Public | Đăng nhập, trả Cookie `HttpOnly` và/hoặc `Bearer` token. |
-| `POST` | `/api/auth/sign-out` | Authenticated | Thu hồi phiên hiện tại ngay lập tức. |
-| `GET` | `/api/auth/get-session` | Optional | Lấy thông tin phiên hiện tại. |
+| `POST` | `/auth/register` | Public | Đăng ký tài khoản (`rate limit`), trả `token` + Cookie `leximpact_session`. |
+| `POST` | `/auth/sessions` | Public | Đăng nhập, trả `token` + Cookie `HttpOnly`. |
+| `GET` | `/auth/sessions/current` | Authenticated | Lấy thông tin phiên hiện tại. |
+| `DELETE` | `/auth/sessions/current` | Authenticated | Thu hồi phiên hiện tại ngay lập tức (`204`). |
 | `GET` | `/users/me` | Authenticated | Xem thông tin tài khoản và vai trò của bản thân. |
 | `PATCH` | `/users/me` | Authenticated | Cập nhật `display_name` (chặn tự sửa `roles` → `422`/`403`). |
 | `GET` | `/admin/users` | `ADMIN` | Danh sách tài khoản (lọc `q`, `role`, `user_status`, phân trang). |

@@ -59,4 +59,4 @@ Mọi lỗi 4xx/5xx trên `/api/v1/*` (và `/healthz`, `/readyz`) trả `Content
   - `PARSE` ⇒ `400 MALFORMED_REQUEST`.
   - `NOT_FOUND` ⇒ `404 RESOURCE_NOT_FOUND`.
   - Lỗi khác ⇒ `500 INTERNAL_ERROR`, log stack server-side qua `logger.ts`, **không lộ stack trace / SQL**.
-- Lỗi của Better Auth (`/api/auth/*`) giữ định dạng gốc của thư viện (`{ code, message }`).
+- Toàn bộ endpoint dưới `/api/v1/*` (bao gồm `/api/v1/auth/*`) trả lỗi theo chuẩn **RFC 9457** (`application/problem+json`).

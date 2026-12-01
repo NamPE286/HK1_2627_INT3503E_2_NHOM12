@@ -1,15 +1,13 @@
 -- =============================================================================
--- LexImpact — PostgreSQL 16 Database Schema (Version 0 + Version 1)
+-- LexImpact — PostgreSQL 16 Database Schema (Version 1.0 + Version 1.1)
 -- Scope (Persistent Domain Data Only):
---   v0: Persistent Identity ("user", minimal credential "account"),
---       System RBAC (user_roles), Immutable Audit Logs (audit_logs)
---   v1: Public Legal Repository (profiles [top-level standalone scope],
---       external_sources, legal_documents, document_artifacts)
+--   1.0: Persistent Identity (users), System RBAC (user_roles), Immutable Audit Logs (audit_logs)
+--   1.1: Public Legal Repository (profiles [top-level standalone scope],
+--        external_sources, legal_documents, document_artifacts)
 --
 -- Ephemeral Auth & Cache State (NOT stored in PostgreSQL):
---   Sessions, Bearer tokens, Verification/OTP tokens, Rate-Limit counters,
---   and Idempotency-Keys (24h TTL) are stored in Redis via Better Auth
---   `secondaryStorage` (with automatic In-Memory RAM fallback when REDIS_URL
+--   Sessions, Bearer tokens, Rate-Limit counters, and Idempotency-Keys (24h TTL)
+--   are stored in Redis (with automatic In-Memory RAM fallback when REDIS_URL
 --   is not configured).
 -- =============================================================================
 
@@ -83,67 +81,45 @@ END;
 $$;
 
 -- =============================================================================
--- 2. VERSION 0 — PERSISTENT IDENTITY, RBAC & IMMUTABLE AUDIT LOGS
---    (Không có bảng session / verification / rate_limit / idempotency_keys)
+-- 2. VERSION 1.0 — PERSISTENT IDENTITY, RBAC & IMMUTABLE AUDIT LOGS
+--    (Không có bảng account / session / verification / rate_limit / idempotency_keys)
 -- =============================================================================
 
--- 2.1. Bảng "user" (Danh tính tài khoản bền vững — tham chiếu bởi audit, documents, workspaces)
-CREATE TABLE "user" (
-  id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-  name           text        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 120),
-  email          text        NOT NULL UNIQUE CHECK (email = lower(btrim(email))),
-  email_verified boolean     NOT NULL DEFAULT false,
-  image          text,
-  user_status    text        NOT NULL DEFAULT 'ACTIVE'
-                             CHECK (user_status IN ('ACTIVE', 'SUSPENDED')),
-  created_at     timestamptz NOT NULL DEFAULT now(),
-  updated_at     timestamptz NOT NULL DEFAULT now()
+-- 2.1. Bảng users (Danh tính & mật khẩu băm Argon2id bền vững — phiên đăng nhập nằm trên Redis/RAM)
+CREATE TABLE users (
+  id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         text        NOT NULL UNIQUE CHECK (email = lower(btrim(email))),
+  display_name  text        NOT NULL CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 120),
+  password_hash text        NOT NULL,
+  user_status   text        NOT NULL DEFAULT 'ACTIVE'
+                            CHECK (user_status IN ('ACTIVE', 'SUSPENDED')),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
-COMMENT ON TABLE "user" IS 'Danh tính tài khoản bền vững (tách biệt hoàn toàn với phiên đăng nhập nằm trên Redis/RAM).';
+COMMENT ON TABLE users IS 'Danh tính tài khoản bền vững và Argon2id password_hash (tách biệt hoàn toàn với phiên đăng nhập nằm trên Redis/RAM).';
 
-CREATE TRIGGER trg_user_set_updated_at
-  BEFORE UPDATE ON "user"
+CREATE TRIGGER trg_users_set_updated_at
+  BEFORE UPDATE ON users
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
--- 2.2. Bảng account (Tối giản — chỉ lưu bền vững password hash Argon2id cho Better Auth emailAndPassword;
---      không lưu session/token ngắn hạn. Có thể lược bỏ nếu hệ thống chuyển sang External IdP/OAuth hoàn toàn.)
-CREATE TABLE account (
-  id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id     uuid        NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
-  account_id  text        NOT NULL,
-  provider_id text        NOT NULL,
-  password    text,
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  updated_at  timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT account_provider_account_uq UNIQUE (provider_id, account_id)
-);
-
-CREATE INDEX account_user_id_idx ON account (user_id);
-
-CREATE TRIGGER trg_account_set_updated_at
-  BEFORE UPDATE ON account
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
-
-COMMENT ON TABLE account IS 'Lưu bền vững thông tin xác thực mật khẩu (Argon2id hash) cho Better Auth; không lưu session hay access/refresh token tạm thời.';
-
--- 2.3. Bảng user_roles (Phân quyền RBAC cấp hệ thống, hỗ trợ nhiều vai trò trên một tài khoản)
+-- 2.2. Bảng user_roles (Phân quyền RBAC cấp hệ thống, hỗ trợ nhiều vai trò trên một tài khoản)
 CREATE TABLE user_roles (
-  user_id     uuid        NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  user_id     uuid        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role        text        NOT NULL CHECK (role IN ('PUBLIC_READER', 'LEGAL_PROFESSIONAL', 'CURATOR', 'ADMIN')),
-  assigned_by uuid        REFERENCES "user"(id) ON DELETE SET NULL,
+  assigned_by uuid        REFERENCES users(id) ON DELETE SET NULL,
   assigned_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, role)
 );
 
 CREATE INDEX user_roles_role_idx ON user_roles (role);
 
-COMMENT ON TABLE user_roles IS 'Ánh xạ vai trò RBAC hệ thống (sẵn sàng vai trò CURATOR & LEGAL_PROFESSIONAL cho v2/v4).';
+COMMENT ON TABLE user_roles IS 'Ánh xạ vai trò RBAC hệ thống.';
 
--- 2.4. Bảng audit_logs (Append-only, cấm UPDATE/DELETE ở tầng DB)
+-- 2.3. Bảng audit_logs (Append-only, cấm UPDATE/DELETE ở tầng DB)
 CREATE TABLE audit_logs (
   id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_id     uuid        REFERENCES "user"(id) ON DELETE SET NULL,
+  actor_id     uuid        REFERENCES users(id) ON DELETE SET NULL,
   action       text        NOT NULL CHECK (char_length(btrim(action)) BETWEEN 1 AND 100),
   target_type  text        NOT NULL CHECK (char_length(btrim(target_type)) BETWEEN 1 AND 64),
   target_id    uuid,
@@ -168,7 +144,7 @@ CREATE TRIGGER trg_audit_logs_immutable
 COMMENT ON TABLE audit_logs IS 'Nhật ký kiểm toán bất biến (BR-020, NFR-016); bảo vệ bởi trigger cấm UPDATE/DELETE.';
 
 -- =============================================================================
--- 3. VERSION 1 — PUBLIC LEGAL REPOSITORY (PROFILES, DOCUMENTS & ARTIFACTS)
+-- 3. VERSION 1.1 — PUBLIC LEGAL REPOSITORY (PROFILES, DOCUMENTS & ARTIFACTS)
 -- =============================================================================
 
 -- 3.1. Bảng profiles (Phạm vi quản lý lớn nhất & độc lập, tương tự Collection / singleton container cấp hệ thống)
@@ -180,7 +156,7 @@ CREATE TABLE profiles (
   profile_type text        NOT NULL CHECK (profile_type IN ('NATIONAL_LAW', 'LEGAL_DOMAIN', 'ORGANIZATION_POLICY')),
   visibility   text        NOT NULL DEFAULT 'PRIVATE' CHECK (visibility IN ('PUBLIC', 'PRIVATE')),
   status       text        NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'ARCHIVED')),
-  created_by   uuid        REFERENCES "user"(id) ON DELETE SET NULL,
+  created_by   uuid        REFERENCES users(id) ON DELETE SET NULL,
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),
   deleted_at   timestamptz
@@ -268,8 +244,8 @@ CREATE TABLE legal_documents (
                                              setweight(to_tsvector('simple', public.immutable_unaccent(coalesce(issuer, ''))), 'B') ||
                                              setweight(to_tsvector('simple', public.immutable_unaccent(coalesce(search_text, ''))), 'C')
                                            ) STORED,
-  created_by                   uuid        REFERENCES "user"(id) ON DELETE SET NULL,
-  updated_by                   uuid        REFERENCES "user"(id) ON DELETE SET NULL,
+  created_by                   uuid        REFERENCES users(id) ON DELETE SET NULL,
+  updated_by                   uuid        REFERENCES users(id) ON DELETE SET NULL,
   published_at                 timestamptz,
   created_at                   timestamptz NOT NULL DEFAULT now(),
   updated_at                   timestamptz NOT NULL DEFAULT now(),
@@ -336,7 +312,7 @@ CREATE TABLE document_artifacts (
   parser_version    text,
   verified          boolean     NOT NULL DEFAULT false,
   retrieved_at      timestamptz,
-  uploaded_by       uuid        REFERENCES "user"(id) ON DELETE SET NULL,
+  uploaded_by       uuid        REFERENCES users(id) ON DELETE SET NULL,
   created_at        timestamptz NOT NULL DEFAULT now()
 );
 

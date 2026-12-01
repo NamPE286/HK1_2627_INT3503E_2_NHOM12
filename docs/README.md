@@ -10,7 +10,7 @@ Dành cho thành viên mới tiếp cận dự án từ đầu:
 
 1. **Hiểu bài toán & ranh giới nghiệp vụ**: [`api-design/system-specification.md`](./api-design/system-specification.md) — SRS v1.1 (tác nhân, use cases, nguyên tắc thiết kế `BP-01..08`, business rules `BR-001..020`, yêu cầu phi chức năng `NFR-001..020`).
 2. **Hiểu lộ trình chia phiên bản gia tăng (`v0 → v6`)**: [`api-design/versioning.md`](./api-design/versioning.md) — phạm vi nghiệp vụ, resources và danh sách endpoint mở rộng ở mỗi phiên bản.
-3. **Nắm bức tranh công nghệ & tiêu chuẩn tích hợp**: [`architecture/techstack.md`](./architecture/techstack.md) — Bun, ElysiaJS, Better Auth (Redis/RAM `secondaryStorage`), PostgreSQL 16, Drizzle ORM, OpenAPI 3.1, RFC/OWASP standards.
+3. **Nắm bức tranh công nghệ & tiêu chuẩn tích hợp**: [`architecture/techstack.md`](./architecture/techstack.md) — Bun, ElysiaJS, Auth nội bộ (Redis/RAM `EphemeralStore`), PostgreSQL 16, Drizzle ORM, OpenAPI 3.1, RFC/OWASP standards.
 4. **Nắm thiết kế cơ sở dữ liệu & bộ nhớ đệm**: [`architecture/database.md`](./architecture/database.md) và [`architecture/database.sql`](./architecture/database.sql) — phân tách dữ liệu bền vững (PostgreSQL) và dữ liệu xác thực ngắn hạn (Redis/RAM), ERD, chỉ mục tìm kiếm tiếng Việt.
 5. **Xem hợp đồng REST API chi tiết**: [`api-design/open-api.yaml`](./api-design/open-api.yaml) — OpenAPI 3.1.0 cho `v0 + v1`.
 6. **Tuân thủ quy chuẩn phát triển & AI agent**: [`ai-rules/`](./ai-rules/00-workflow.md) — quy trình Design-first, REST naming, RFC 9457 errors, phân trang/lọc và domain rules.
@@ -27,6 +27,7 @@ Dành cho thành viên mới tiếp cận dự án từ đầu:
 | | [`api-design/open-api.yaml`](./api-design/open-api.yaml) | Hợp đồng OpenAPI 3.1.0 (nguồn sự thật cho Swagger UI & Frontend types). |
 | | [`figures/leximpact_use_case_diagram.png`](./figures/leximpact_use_case_diagram.png) | Sơ đồ Use Case tổng thể của hệ thống. |
 | **Kiến trúc & Dữ liệu** | [`architecture/techstack.md`](./architecture/techstack.md) | Ngăn xếp công nghệ FE/BE, chuẩn bảo mật, testing pyramid & Docker. |
+| | [`../backend-api/ARCHITECTURE.md`](../backend-api/ARCHITECTURE.md) | Kiến trúc nội bộ, phân tầng module, quy ước code & checklist mở rộng `backend-api`. |
 | | [`architecture/database.md`](./architecture/database.md) | Kiến trúc lưu trữ PostgreSQL 16 + Redis/RAM keyspace & ERD `v0 + v1`. |
 | | [`architecture/database.sql`](./architecture/database.sql) | Script DDL PostgreSQL 16 (`v0 + v1`) có triggers bất biến & index tiếng Việt. |
 | **Quy chuẩn (AI Rules)** | [`ai-rules/00-workflow.md`](./ai-rules/00-workflow.md) | Quy trình làm việc Design-first, Git, bằng chứng kiểm thử & pitfalls. |

@@ -6,46 +6,35 @@ info:
     name: LexImpact Engineering Team
     email: engineering@leximpact.example
   description: |
-    Đặc tả hợp đồng REST API (design-first, OpenAPI 3.1.0) cho nền tảng **LexImpact** — phạm vi triển khai **v0 + v1** (theo lộ trình tại `docs/api-design/versioning.md` và SRS v1.1 tại `docs/api-design/system-specification.md`).
+    REST API nền tảng **LexImpact** (OpenAPI 3.1.0, lỗi chuẩn RFC 9457, phân trang RFC 8288).
+    Xác thực bằng `Authorization: Bearer <token>` hoặc cookie `leximpact_session` (`HttpOnly; SameSite=Lax`); phiên và rate-limit lưu trên Redis/RAM.
+    Health probes ngoài `/api/v1`: `GET /healthz`, `GET /readyz`.
 
-    ## Phạm vi phiên bản 1.0.0 (`v0 + v1`)
-    - **v0 — Xác thực, RBAC & Quản trị hệ thống**:
-      - Tài khoản người dùng hiện tại (`/users/me`).
-      - Quản trị tài khoản, phân vai trò hệ thống (`PUBLIC_READER`, `LEGAL_PROFESSIONAL`, `CURATOR`, `ADMIN`) và tra cứu nhật ký kiểm toán bất biến (`/admin/users`, `/admin/audit-logs`).
-    - **v1 — Kho văn bản công khai, Profile & Upload Artifact** (cho 2 tác nhân `ADMIN` và `PUBLIC_READER`):
-      - Quản lý `Profile` độc lập — phạm vi lớn nhất cấp hệ thống tương tự `Collection` (`/profiles`) và nguồn khai thác hợp pháp (`/external-sources`).
-      - Tạo, hiệu chỉnh metadata văn bản pháp luật (`/profiles/{profile_id}/legal-documents`, `/legal-documents/{document_id}`), upload và tải tệp nguồn bất biến kèm SHA-256 (`/legal-documents/{document_id}/artifacts`, `/artifacts/{artifact_id}/content`).
-      - Tra cứu công khai đa Profile (`/legal-documents`) cho `PUBLIC_READER` (không bắt buộc đăng nhập với Profile `visibility=PUBLIC`).
-
-    ## Endpoint ngoài phạm vi `/api/v1`
-    - **Xác thực (Better Auth)**: `/api/auth/sign-up/email`, `/api/auth/sign-in/email`, `/api/auth/sign-out`, `/api/auth/get-session` — tài liệu riêng được Better Auth sinh tại `/api/auth/reference`.
-    - **Health Probes (Ops)**: `GET /healthz` (liveness) và `GET /readyz` (readiness, kiểm tra kết nối PostgreSQL / Redis).
-
-    ## Xác thực & Quy ước chung
-    - Hỗ trợ song song Cookie phiên `HttpOnly; SameSite=Lax` (`better-auth.session_token`) cho trình duyệt SPA và `Authorization: Bearer <token>` (nhận từ header `set-auth-token`) cho CLI/script/Postman.
-    - Trạng thái xác thực động (**session/bearer token, verification token, bộ đếm rate limit, idempotency key**) được lưu trên **Redis** (tự động fallback sang **RAM in-memory** khi chưa cấu hình Redis), không tạo bảng session/token trên PostgreSQL.
-    - Mọi phản hồi lỗi trên `/api/v1/*` tuân thủ **RFC 9457** (`application/problem+json`) kèm `request_id` khớp header `X-Request-Id`.
-    - Các endpoint phân trang trả về `{ "data": [...], "pagination": {...} }` và header `Link` chuẩn **RFC 8288**.
+    **Lịch sử phiên bản (`1.x` — additive, không breaking change):**
+    - `1.0.0` *(hiện tại)*: Xác thực (`/auth/*`), hồ sơ cá nhân (`/users/me`), quản trị tài khoản & RBAC (`/admin/users`), nhật ký kiểm toán bất biến (`/admin/audit-logs`).
+    - `1.1.0` *(contract đã thiết kế)*: Kho văn bản công khai (`Profiles`, `ExternalSources`, `LegalDocuments`, `DocumentArtifacts`).
 servers:
   - url: http://localhost:8000/api/v1
     description: Local development server
   - url: https://staging.leximpact.example/api/v1
     description: Staging server
 tags:
+  - name: Auth
+    description: Đăng ký, đăng nhập và quản lý phiên trên Redis/RAM (1.0).
   - name: Users
-    description: Hồ sơ và quyền truy cập của tài khoản đang đăng nhập (v0).
+    description: Hồ sơ của tài khoản đang đăng nhập (1.0).
   - name: AdminUsers
-    description: Quản lý tài khoản và phân quyền RBAC hệ thống dành cho System Administrator (v0).
+    description: Quản lý tài khoản và phân quyền RBAC hệ thống (1.0).
   - name: AuditLogs
-    description: Tra cứu nhật ký kiểm toán bất biến của hệ thống (v0).
+    description: Tra cứu nhật ký kiểm toán bất biến (1.0).
   - name: Profiles
-    description: Quản lý Profile độc lập — phạm vi tập hợp văn bản lớn nhất cấp hệ thống (tương tự Collection với chế độ PUBLIC/PRIVATE) (v1).
+    description: Quản lý Profile văn bản công khai/nội bộ (1.1).
   - name: ExternalSources
-    description: Quản lý danh mục nguồn dữ liệu bên ngoài được phép khai thác (v1).
+    description: Quản lý danh mục nguồn dữ liệu bên ngoài (1.1).
   - name: LegalDocuments
-    description: Quản lý metadata và tra cứu công khai văn bản pháp luật trong Public Legal Repository (v1).
+    description: Quản lý metadata và tra cứu văn bản pháp luật (1.1).
   - name: DocumentArtifacts
-    description: Upload, kiểm tra toàn vẹn (SHA-256) và tải xuống tệp nguồn bất biến (HTML/PDF/DOCX) của văn bản (v1).
+    description: Upload, kiểm tra toàn vẹn (SHA-256) và tải tệp nguồn bất biến (1.1).
 
 security:
   - cookieAuth: []
@@ -53,8 +42,108 @@ security:
 
 paths:
   # ============================================================================
-  # v0 — Users & Admin RBAC / Audit
+  # 1.0 — Auth, Users, Admin RBAC & Audit
   # ============================================================================
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerUser
+      summary: Đăng ký tài khoản mới
+      description: Tạo tài khoản mới (mật khẩu băm Argon2id, vai trò mặc định `PUBLIC_READER`), khởi tạo phiên trên Redis/RAM và trả về Bearer token cùng cookie phiên `HttpOnly`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Tài khoản và phiên đăng nhập đã được tạo.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /auth/sessions:
+    post:
+      tags: [Auth]
+      operationId: createSession
+      summary: Đăng nhập và tạo phiên mới
+      description: Xác thực email và mật khẩu, tạo phiên mới trên Redis/RAM, trả về Bearer token và đặt cookie `leximpact_session`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "201":
+          description: Đăng nhập thành công.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /auth/sessions/current:
+    get:
+      tags: [Auth]
+      operationId: getCurrentSession
+      summary: Lấy thông tin phiên hiện tại
+      description: Xác thực phiên đang hoạt động trên Redis/RAM và trả về thời điểm hết hạn cùng thông tin người dùng.
+      responses:
+        "200":
+          description: Thông tin phiên hiện tại.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentSessionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      tags: [Auth]
+      operationId: revokeCurrentSession
+      summary: Đăng xuất và thu hồi phiên hiện tại
+      description: Xóa ngay lập tức token phiên hiện tại khỏi Redis/RAM và xóa cookie `leximpact_session`.
+      responses:
+        "204":
+          description: Phiên đã được thu hồi.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /users/me:
     get:
       tags: [Users]
@@ -250,12 +339,14 @@ paths:
           description: Lọc theo mã hành động (vd `USER_ROLES_UPDATED`, `DOCUMENT_UPDATED`).
           schema:
             type: string
+            minLength: 1
             maxLength: 100
         - name: target_type
           in: query
           description: Lọc theo loại đối tượng bị tác động (vd `USER`, `PROFILE`, `LEGAL_DOCUMENT`, `DOCUMENT_ARTIFACT`).
           schema:
             type: string
+            minLength: 1
             maxLength: 64
         - name: target_id
           in: query
@@ -334,7 +425,7 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   # ============================================================================
-  # v1 — Profiles & External Sources
+  # 1.1 — Profiles & External Sources
   # ============================================================================
   /profiles:
     get:
@@ -670,7 +761,7 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
 
   # ============================================================================
-  # v1 — Legal Documents & Document Artifacts
+  # 1.1 — Legal Documents & Document Artifacts
   # ============================================================================
   /profiles/{profile_id}/legal-documents:
     parameters:
@@ -859,7 +950,7 @@ paths:
       operationId: updateLegalDocument
       summary: Hiệu chỉnh metadata hoặc chuyển trạng thái dữ liệu văn bản (ADMIN)
       description: |
-        Cập nhật một phần metadata hoặc chuyển `data_status` (trong v1: `IMPORTED -> PUBLISHED -> ARCHIVED`; `v2` sẽ mở rộng thêm bước `PENDING_VERIFICATION -> VERIFIED` của Curator).
+        Cập nhật một phần metadata hoặc chuyển `data_status` (trong 1.1: `IMPORTED -> PUBLISHED -> ARCHIVED`; `1.2` sẽ mở rộng thêm bước `PENDING_VERIFICATION -> VERIFIED` của Curator).
         - Không làm thay đổi nội dung các `DocumentArtifact` gốc đã lưu (`BP-01`, `BR-001`).
         - Mọi lần hiệu chỉnh đều ghi `before_state` và `after_state` vào `audit_logs` (`BR-020`).
         - Hỗ trợ kiểm soát xung đột đồng thời qua `If-Match` (lệch phiên bản ⇒ `412`).
@@ -1071,12 +1162,12 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: better-auth.session_token
-      description: Phiên đăng nhập HttpOnly SameSite=Lax do Better Auth cấp cho trình duyệt SPA.
+      name: leximpact_session
+      description: Cookie phiên `HttpOnly; SameSite=Lax` đặt tự động khi đăng ký/đăng nhập.
     bearerAuth:
       type: http
       scheme: bearer
-      description: Session token lấy từ response header `set-auth-token` sau khi đăng nhập qua `/api/auth/sign-in/email`.
+      description: Token phiên nhận từ phản hồi `POST /auth/sessions` hoặc `POST /auth/register`.
 
   headers:
     ETag:
@@ -1627,7 +1718,7 @@ components:
 
     ArtifactType:
       type: string
-      description: Loại biểu diễn tệp của văn bản (SRS §9.4). Trong v1 hỗ trợ upload nhóm `ORIGINAL_*`.
+      description: Loại biểu diễn tệp của văn bản (SRS §9.4). Trong 1.1 hỗ trợ upload nhóm `ORIGINAL_*`.
       enum:
         - ORIGINAL_HTML
         - ORIGINAL_PDF
@@ -1637,12 +1728,78 @@ components:
         - CONSOLIDATED_VIEW
 
     # --------------------------------------------------------------------------
-    # v0 — User & AuditLog Schemas
+    # 1.0 — Auth, User & AuditLog Schemas
     # --------------------------------------------------------------------------
+    RegisterRequest:
+      type: object
+      description: Thông tin đăng ký tài khoản mới.
+      additionalProperties: false
+      required: [email, password, display_name]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: reader@leximpact.local
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          example: S3cure!pass
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          example: Nguyễn Văn An
+
+    LoginRequest:
+      type: object
+      description: Thông tin đăng nhập bằng email và mật khẩu.
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: admin@leximpact.local
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          example: Admin!12345
+
+    AuthSessionResponse:
+      type: object
+      description: Kết quả tạo phiên đăng nhập thành công.
+      required: [token, expires_at, user]
+      properties:
+        token:
+          type: string
+          description: Bearer token lưu trên Redis/RAM dùng cho header `Authorization`.
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        user:
+          $ref: "#/components/schemas/User"
+
+    CurrentSessionResponse:
+      type: object
+      description: Thông tin phiên hiện tại đang hoạt động.
+      required: [expires_at, user]
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        user:
+          $ref: "#/components/schemas/User"
+
     User:
       type: object
       description: Biểu diễn công khai của tài khoản người dùng.
-      required: [id, email, display_name, email_verified, user_status, roles, created_at, updated_at]
+      required: [id, email, display_name, user_status, roles, created_at, updated_at]
       properties:
         id:
           type: string
@@ -1658,9 +1815,6 @@ components:
           minLength: 1
           maxLength: 120
           example: Quản trị viên Hệ thống
-        email_verified:
-          type: boolean
-          example: true
         user_status:
           $ref: "#/components/schemas/UserStatus"
         roles:
@@ -1775,7 +1929,7 @@ components:
           $ref: "#/components/schemas/Pagination"
 
     # --------------------------------------------------------------------------
-    # v1 — Profile & ExternalSource Schemas
+    # 1.1 — Profile & ExternalSource Schemas
     # --------------------------------------------------------------------------
     Profile:
       type: object
@@ -1975,7 +2129,7 @@ components:
           $ref: "#/components/schemas/Pagination"
 
     # --------------------------------------------------------------------------
-    # v1 — LegalDocument & DocumentArtifact Schemas
+    # 1.1 — LegalDocument & DocumentArtifact Schemas
     # --------------------------------------------------------------------------
     LegalDocument:
       type: object
@@ -2106,12 +2260,12 @@ components:
           default: OFFICIAL_NOT_VERIFIED
         data_status:
           type: string
-          description: Trạng thái khởi tạo cho phép trong v1 (`IMPORTED` mặc định hoặc `PUBLISHED`).
+          description: Trạng thái khởi tạo cho phép trong 1.1 (`IMPORTED` mặc định hoặc `PUBLISHED`).
           enum: [IMPORTED, PUBLISHED]
           default: IMPORTED
         search_text:
           type: ["string", "null"]
-          description: Toàn văn trích xuất phục vụ lập chỉ mục tìm kiếm trong v1 (tùy chọn).
+          description: Toàn văn trích xuất phục vụ lập chỉ mục tìm kiếm trong 1.1 (tùy chọn).
           maxLength: 2000000
 
     LegalDocumentUpdate:

@@ -13,10 +13,10 @@
 
 ---
 
-## 11.2 Xác thực, RBAC & Kiểm toán (`v0` — MUST)
+## 11.2 Xác thực, RBAC & Kiểm toán (`1.0` — MUST)
 - **Tách dữ liệu bền vững vs. dữ liệu phiên**:
-  - PostgreSQL chỉ giữ `"user"`, `account` (Argon2id hash), `user_roles`, `audit_logs`.
-  - Toàn bộ session/bearer token, verification token, rate limit và idempotency key (24h) lưu trên **Redis** (tự fallback sang **RAM in-memory** khi chưa bật Redis).
+  - PostgreSQL chỉ giữ `users` (kèm `password_hash` Argon2id), `user_roles`, `audit_logs` — tuyệt đối không tạo bảng `account`, `session` hay `verification` và không lưu bất kỳ cột token nào trong DB.
+  - Toàn bộ session/bearer token, rate limit và idempotency key (24h) lưu trên **Redis** (tự fallback sang **RAM in-memory** khi chưa bật Redis).
 - **4 vai trò hệ thống**: `PUBLIC_READER` (mặc định khi đăng ký), `LEGAL_PROFESSIONAL`, `CURATOR`, `ADMIN`.
 - **Bảo vệ quản trị viên & Thu hồi tức thì**:
   - Không thể tước quyền hoặc tạm khóa `ADMIN` hoạt động cuối cùng (`409 CANNOT_REMOVE_LAST_ADMIN`).

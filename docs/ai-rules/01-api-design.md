@@ -23,8 +23,8 @@
 
 - Không đuôi file (`.json`) trong URL; dùng `Accept`.
 - Current actor dùng `/users/me`. Quản trị hệ thống gom dưới `/admin/*`.
-- Prefix version: `/api/v1` (mở rộng additive qua các cột mốc `v0` → `v6`). Health check nằm ngoài version: `/healthz`, `/readyz`.
-- **Ngoại lệ có chủ đích**: `/api/auth/*` do Better Auth định nghĩa (`/sign-up/email`, `/sign-in/email`, `/sign-out`, `/get-session`) — nằm ngoài contract `/api/v1`, tài liệu sinh tại `/api/auth/reference`.
+- Prefix version: `/api/v1` (mở rộng additive theo `1.x`). Health check nằm ngoài version: `/healthz`, `/readyz`.
+- **Auth dưới `/api/v1/auth/*`**: `/register` (`POST`), `/sessions` (`POST`), `/sessions/current` (`GET`, `DELETE`) — tài liệu hóa đầy đủ trong `open-api.yaml` dưới tag `Auth`.
 
 ## 01.3 Ba dạng endpoint, độ sâu (MUST)
 - Collection `/profiles`, item `/profiles/{profile_id}`, sub-resource `/profiles/{profile_id}/legal-documents`.

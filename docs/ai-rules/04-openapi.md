@@ -3,11 +3,11 @@
 ## 04.1 Nguồn sự thật (MUST)
 - File contract chính thức: [`docs/api-design/open-api.yaml`](../api-design/open-api.yaml), chuẩn **OpenAPI 3.1.0**. Mọi thay đổi API phải sửa file này trước.
 - Backend phục vụ **chính file contract này** qua [`backend-api/src/openapi.ts`](../../backend-api/src/openapi.ts) tại `/api/v1/openapi.json` và Swagger UI tại `/docs`.
-- Endpoint auth do Better Auth sinh tài liệu riêng tại `/api/auth/reference` — không chép vào contract `/api/v1`.
-- [`backend-api/test/platform.test.ts`](../../backend-api/test/platform.test.ts) bảo đảm **mọi route `/api/v1/*` runtime đều đã khai báo trong `open-api.yaml`**.
+- Toàn bộ endpoint `/api/v1/*` (bao gồm cụm `/api/v1/auth/*` dưới tag `Auth`) đều phải khai báo đầy đủ trong `open-api.yaml`.
+- [`backend-api/test/contract.test.ts`](../../backend-api/test/contract.test.ts) bảo đảm **đối chiếu 2 chiều 1-1** giữa mọi route `/api/v1/*` runtime, `open-api.yaml` và bộ Postman.
 
 ## 04.2 Cấu trúc (MUST)
-- `info` có `title`, `version` (semver), `contact`, `description` (nêu rõ phạm vi version, Better Auth, health probes và cơ chế Redis/RAM).
+- `info` có `title`, `version` (semver `1.x`), `contact`, `description` (ngắn gọn: phạm vi hiện tại, auth Bearer/Cookie trên Redis/RAM, health probes `/healthz` & `/readyz`).
 - `servers`: local (`http://localhost:8000/api/v1`) và staging (`https://staging.leximpact.example/api/v1`).
 - `tags` phân theo từng module resource:
   - `v0`: `Users`, `AdminUsers`, `AuditLogs`

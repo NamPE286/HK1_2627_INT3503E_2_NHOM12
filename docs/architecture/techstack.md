@@ -19,8 +19,8 @@ Tài liệu này cung cấp cái nhìn toàn cảnh theo hướng **từ trên x
 | **Soạn thảo & Lược đồ** | TipTap 3 (ProseMirror), React Flow (`@xyflow/react`) | Biên tập nội dung JSON có cấu trúc; vẽ lược đồ tác động |
 | **Reverse Proxy** | Nginx `1.27-alpine` (Prod), Vite Dev Proxy (Dev) | Phục vụ static SPA và proxy `/api/*`, `/docs` về Backend |
 | **Backend Runtime & HTTP** | Bun `1.4`, ElysiaJS, TypeBox, Zod | Runtime TypeScript hiệu năng cao, định tuyến, validate HTTP & Env |
-| **Xác thực & Phiên** | Better Auth (`bearer`, `openAPI`, `secondaryStorage`), Argon2id (`Bun.password`) | Đăng ký/đăng nhập, cookie + bearer, rate limit; session/token lưu trên Redis (fallback RAM) |
-| **Auth State & Cache** | **Redis 7** *(fallback In-Memory RAM `Map` TTL)* | Lưu `session`, `bearer` token, `verification` token, `rate_limit` và `idempotency_keys` (không lưu trên SQL DB) |
+| **Xác thực & Phiên** | Auth nội bộ trên Elysia (`/api/v1/auth/*`), Argon2id (`Bun.password`) | Đăng ký/đăng nhập, cookie `leximpact_session` + Bearer token, rate limit; session lưu trên Redis (fallback RAM) |
+| **Auth State & Cache** | **Redis 7** *(fallback In-Memory RAM `Map` TTL)* | Lưu `session:<token>`, `active-sessions:<user_id>`, `rate-limit:*` và `idempotency:*` (không tạo bảng session/token trên PostgreSQL) |
 | **Dữ liệu & ORM** | PostgreSQL 16, `pg` (`node-postgres`), Drizzle ORM, `drizzle-kit` | Lưu trữ dữ liệu nghiệp vụ bền vững + JSONB, query type-safe, SQL migration |
 | **Lưu trữ Tệp** | Port `FileStorage` (Local Disk / Docker volume) | Lưu tệp gốc HTML/PDF/DOCX tách rời khỏi DB |
 | **Hợp đồng API (Contract)** | OpenAPI 3.1, Swagger UI, Spectral, `openapi-typescript` | Thiết kế API-first, kiểm chuẩn spec, sinh type tự động cho FE |
@@ -31,19 +31,19 @@ Tài liệu này cung cấp cái nhìn toàn cảnh theo hướng **từ trên x
 ```mermaid
 flowchart LR
     subgraph Client
-      SPA["React SPA (Vite)<br/>better-auth/react · TipTap · React Flow"]
+      SPA["React SPA (Vite)<br/>Fetch (Cookie HttpOnly) · TipTap · React Flow"]
       EXT["Postman / script / app khác<br/>Authorization: Bearer"]
     end
     subgraph Server["docker compose"]
       WEB["nginx (web)<br/>static + proxy /api & /docs"]
-      API["Bun + ElysiaJS<br/>/api/auth/* (Better Auth)<br/>/api/v1/* · /docs · /healthz · /readyz"]
-      REDIS[("Redis 7 (fallback RAM)<br/>session · bearer · verification<br/>rate-limit · idempotency")]
-      DB[("PostgreSQL 16<br/>user/roles/audit + profiles<br/>+ legal_documents + artifacts")]
+      API["Bun + ElysiaJS<br/>/api/v1/auth/* · /api/v1/*<br/>/docs · /healthz · /readyz"]
+      REDIS[("Redis 7 (fallback RAM)<br/>session · active-sessions<br/>rate-limit · idempotency")]
+      DB[("PostgreSQL 16<br/>users/roles/audit + profiles<br/>+ legal_documents + artifacts")]
       FS[("FileStorage<br/>volume uploads")]
     end
     SPA -- "cookie phiên httpOnly" --> WEB --> API
     EXT -- "HTTPS JSON" --> API
-    API -- "secondaryStorage (TTL)" --> REDIS
+    API -- "EphemeralStore (TTL)" --> REDIS
     API -- "Drizzle ORM (pg)" --> DB
     API -- "HTML/PDF/DOCX" --> FS
 ```
@@ -56,18 +56,16 @@ Biểu đồ tuần tự dưới đây minh họa luồng đi xuyên suốt các
 sequenceDiagram
     participant U as SPA
     participant A as API (Elysia)
-    participant BA as Better Auth
     participant R as Redis (fallback RAM)
     participant D as PostgreSQL
     participant S as FileStorage
-    U->>A: POST /api/auth/sign-in/email
-    A->>BA: handler(request)
-    BA->>R: INCR rate-limit (5 req/60s)
-    BA->>D: SELECT user + account (Argon2id verify)
-    BA->>R: SET better-auth:session:{token} (TTL 7d)
-    BA-->>U: 200 + Set-Cookie session (+ set-auth-token)
+    U->>A: POST /api/v1/auth/sessions
+    A->>R: INCR rate-limit:login (10 req/60s)
+    A->>D: SELECT users (Argon2id verify)
+    A->>R: SET session:{token} (TTL 7d)
+    A-->>U: 201 · Set-Cookie leximpact_session + JSON { token }
     U->>A: POST /api/v1/profiles/{profile_id}/legal-documents (cookie)
-    A->>R: GET better-auth:session:{token} -> user
+    A->>R: GET session:{token} -> userId
     A->>D: check ADMIN role & INSERT legal_documents
     A-->>U: 201 Location + ETag W/"1"
     U->>A: POST /api/v1/legal-documents/{id}/artifacts (multipart)
@@ -136,8 +134,8 @@ Frontend là một **Single Page Application (SPA)** thuần TypeScript, giao ti
   - Lưu trữ nội dung dưới dạng **JSON có cấu trúc (`type: "doc"`)** thay vì HTML thô (chống XSS và tạo nguồn dữ liệu chuẩn xác để Backend phân tích thành cây Chương/Mục/Điều/Khoản/Điểm).
 - **React Flow (`@xyflow/react` `^12`)**:
   - Thư viện dựng canvas tương tác (kéo thả node, nối cạnh có hướng, zoom/pan) cho chức năng vẽ lược đồ quan hệ và tác động văn bản, xuất toàn bộ đồ thị ra JSONB để lưu xuống server.
-- **`better-auth/react` (`1.7.28`)**:
-  - SDK chính thức phía client của Better Auth cung cấp `signUp.email`, `signIn.email`, `signOut`, `useSession`. Mọi request gửi qua `fetch` đều bật `credentials: "include"` để trình duyệt tự đính kèm cookie `HttpOnly` (không lưu token nhạy cảm trong `localStorage`).
+- **Auth Client (Fetch chuẩn)**:
+  - Frontend gọi trực tiếp `/api/v1/auth/*` (`register`, `sessions`, `sessions/current`) với `credentials: "include"` để trình duyệt tự đính kèm cookie `HttpOnly` `leximpact_session` (không lưu token nhạy cảm trong `localStorage`).
 - **`openapi-typescript` (`7.13.0`)**:
   - Công cụ sinh mã tĩnh chuyển đổi trực tiếp đặc tả **OpenAPI 3.1** thành file định nghĩa TypeScript (`schema.d.ts`). Khi Backend thay đổi hợp đồng API, trình biên dịch TypeScript của Frontend sẽ báo lỗi ngay lập tức nếu code gọi API lệch schema.
 
@@ -145,21 +143,18 @@ Frontend là một **Single Page Application (SPA)** thuần TypeScript, giao ti
 
 ## 4. Xác thực, Phân quyền & Bảo mật
 
-### 4.1. Cơ chế Xác thực với Better Auth & Các chuẩn tích hợp
+### 4.1. Cơ chế Xác thực & Các chuẩn tích hợp
 
-Một câu hỏi phổ biến khi mới tiếp cận là: *"Better Auth có sử dụng OAuth 2.0 không?"*
+Để tối ưu độ trễ, loại bỏ bảng token/session khỏi PostgreSQL và thu hồi phiên tức thì O(1), dự án triển khai cụm xác thực nội bộ ngay trên ElysiaJS (`/api/v1/auth/*`) kết hợp **Redis `EphemeralStore`** (tự động fallback sang RAM in-memory khi chưa cấu hình `REDIS_URL`):
 
-- **Phạm vi chuẩn của Better Auth**: Better Auth là một thư viện xác thực hiện đại hỗ trợ đầy đủ hệ sinh thái chuẩn công nghiệp như **OAuth 2.0 (RFC 6749)** và **OpenID Connect (OIDC)** thông qua các social/OAuth providers.
-- **Chuẩn thực tế được kích hoạt trong dự án**: Để tối ưu độ trễ và thu hồi phiên tức thì mà **không tạo tải lên cơ sở dữ liệu quan hệ**, dự án cấu hình Better Auth chạy luồng **Email + Password Credentials** kết hợp **Redis `secondaryStorage` (fallback sang RAM in-memory khi chưa cấu hình `REDIS_URL`)** với `storeSessionInDatabase: false`:
-
-| Thành phần trong Better Auth | Tiêu chuẩn / Đặc tả áp dụng | Cách hiện thực trong hệ thống |
+| Thành phần Xác thực | Tiêu chuẩn / Đặc tả áp dụng | Cách hiện thực trong hệ thống |
 |---|---|---|
-| **Session & Token Storage (Redis / Fallback RAM)** | **OWASP Session Management Cheat Sheet** | Toàn bộ `session`, `bearer` token và `verification` token lưu trên **Redis** qua interface `secondaryStorage` (`get`, `set(key, val, ttl)`, `delete`, `storeSessionInDatabase: false`, TTL 7 ngày, trượt gia hạn `updateAge` mỗi 24 giờ). Khi chưa có `REDIS_URL`, hệ thống tự fallback sang `InMemoryTTLStore` trong RAM. Thu hồi phiên bằng `DEL` trong O(1), không tạo bảng `session` trên PostgreSQL. |
-| **Cookie cho Trình duyệt** | **RFC 6265** (HTTP State Management Mechanism) | Cấp cookie `better-auth.session_token` với cờ `HttpOnly` (chặn JS đọc), `SameSite=Lax` (giảm thiểu CSRF) và `Secure` ở môi trường `production`. |
-| **Bearer Token cho API Client** | **RFC 6750** (OAuth 2.0 Bearer Token Usage) | Kích hoạt plugin `bearer()` của Better Auth: trả token qua header `set-auth-token` khi đăng nhập/đăng ký và cho phép client gửi `Authorization: Bearer <token>`. Route thiếu xác thực trả `401` kèm header `WWW-Authenticate: Bearer realm="leximpact"`. |
-| **Băm mật khẩu** | **RFC 9106 (Argon2)** & **OWASP Password Storage** | Ghi đè hàm hash/verify bằng `Bun.password` sử dụng biến thể **Argon2id** (`memoryCost = 65536 KiB` = 64 MiB, `timeCost = 3`) để kháng tấn công GPU/ASIC. Chỉ hash mật khẩu bền vững và định danh user mới lưu trên PostgreSQL. |
-| **Chống Brute-Force & CSRF** | **OWASP API Security** | Rate limit dạng cửa sổ trượt chạy trên **Redis** (`rateLimit.storage: "secondary-storage"`, fallback `"memory"` khi chưa có Redis): `5 req/60s` cho đăng nhập, `3 req/60s` cho đăng ký, `100 req/60s` chung cho `/api/auth/*`; kiểm tra `Origin` qua `trustedOrigins`. |
-| **Tài liệu Auth tự động** | **OpenAPI 3.1** | Kích hoạt plugin `openAPI()` để tự động xuất bản đặc tả riêng của các endpoint auth tại `/api/auth/reference`. |
+| **Session & Token Storage (Redis / Fallback RAM)** | **OWASP Session Management Cheat Sheet** | Toàn bộ token phiên lưu trên **Redis** qua interface `EphemeralStore` (`session:<token>` kèm TTL `SESSION_TTL_SECONDS`, mặc định 7 ngày, và chỉ mục `active-sessions:<user_id>`). Khi chưa có `REDIS_URL`, hệ thống tự fallback sang `InMemoryTTLStore` trong RAM. Thu hồi phiên bằng `DEL` trong O(1), không tạo bảng `account` hay `session` trên PostgreSQL. |
+| **Cookie cho Trình duyệt** | **RFC 6265** (HTTP State Management Mechanism) | Cấp cookie `leximpact_session` với cờ `HttpOnly` (chặn JS đọc), `SameSite=Lax` (giảm thiểu CSRF) và `Secure` ở môi trường `production`. |
+| **Bearer Token cho API Client** | **RFC 6750** (OAuth 2.0 Bearer Token Usage) | Trả `token` và `expires_at` trong JSON response khi đăng ký/đăng nhập (`201 Created`) để client gửi `Authorization: Bearer <token>`. Khi request có header `Authorization`, server không fallback sang Cookie. Route thiếu/sai phiên trả `401` kèm header `WWW-Authenticate: Bearer realm="leximpact"`. |
+| **Băm mật khẩu** | **RFC 9106 (Argon2)** & **OWASP Password Storage** | Băm và kiểm tra mật khẩu bằng `Bun.password` sử dụng **Argon2id** (`memoryCost = 65536 KiB` = 64 MiB, `timeCost = 3`) lưu trực tiếp trong `users.password_hash`. |
+| **Chống Brute-Force & CSRF** | **OWASP API Security** | Rate limit dạng cửa sổ cố định chạy trên **Redis/RAM** qua `EphemeralStore.increment`: `5 req/60s` cho đăng ký, `10 req/60s` cho đăng nhập; kiểm tra `Origin` qua CORS whitelist (`CORS_ORIGINS`). |
+| **Tài liệu Auth hợp nhất** | **OpenAPI 3.1** | Toàn bộ endpoint `/api/v1/auth/*` khai báo trực tiếp trong [`docs/api-design/open-api.yaml`](../api-design/open-api.yaml) và phục vụ tại `/docs`. |
 
 ```mermaid
 sequenceDiagram
@@ -167,17 +162,17 @@ sequenceDiagram
     participant A as API
     participant R as Redis (fallback RAM)
     participant D as PostgreSQL
-    C->>A: POST /api/auth/sign-in/email {email, password} (Origin hợp lệ)
-    A->>R: Check & INCR rate-limit (5/phút)
-    A->>D: SELECT user + account (Argon2id verify)
-    A->>R: SET better-auth:session:{token} (TTL = 7 ngày)
-    A-->>C: 200 · Set-Cookie better-auth.session_token (httpOnly, SameSite=Lax) · set-auth-token
-    C->>A: GET /api/v1/profiles/{profile_id}/legal-documents (cookie hoặc Bearer)
-    A->>R: GET better-auth:session:{token} -> user (O(1), không chạm DB session)
-    A->>D: Check RBAC / Profile visibility & SELECT legal_documents
+    C->>A: POST /api/v1/auth/sessions {email, password}
+    A->>R: INCR rate-limit:login:{ip} (10/phút)
+    A->>D: SELECT users (Argon2id verify trên password_hash)
+    A->>R: SET session:{token} (TTL = 7 ngày)
+    A-->>C: 201 · Set-Cookie leximpact_session (HttpOnly, SameSite=Lax) · JSON { token, expires_at, user }
+    C->>A: GET /api/v1/users/me (cookie hoặc Bearer)
+    A->>R: GET session:{token} -> userId (O(1), không chạm DB session)
+    A->>D: SELECT users + user_roles
     A-->>C: 200 (dữ liệu hợp lệ theo quyền)
-    C->>A: POST /api/auth/sign-out
-    A->>R: DEL better-auth:session:{token} -> token cũ trả 401 ngay
+    C->>A: DELETE /api/v1/auth/sessions/current
+    A->>R: DEL session:{token} -> token cũ trả 401 ngay
 ```
 
 ### 4.2. Phân quyền Đa Tenant (Workspace RBAC) & Đối chiếu OWASP API Top 10 (2023)
@@ -187,7 +182,7 @@ Mọi endpoint dưới `/api/v1/*` áp dụng nguyên tắc **Default Deny** th�
 | Rủi ro (OWASP API Top 10 - 2023) | Biện pháp kiểm soát kỹ thuật trong hệ thống |
 |---|---|
 | **API1: Broken Object Level Authorization (BOLA)** | Mọi truy vấn đi qua `requireWorkspace` hoặc truy ngược `workspace_id` của bản ghi cha. Người ngoài workspace luôn nhận **`404`** (**Anti-Enumeration** — không lộ sự tồn tại của UUID); `VIEWER` cố ghi nhận **`403`**. |
-| **API2: Broken Authentication** | Better Auth quản lý phiên trên **Redis (fallback RAM)** có thể thu hồi tức thì (`DEL`), mật khẩu Argon2id, rate limit đăng nhập/đăng ký trên Redis/RAM. |
+| **API2: Broken Authentication** | Phiên lưu trên **Redis (fallback RAM)** có thể thu hồi tức thì (`DEL`), mật khẩu Argon2id, rate limit đăng nhập/đăng ký trên Redis/RAM; không lưu bảng `account` hay cột token trong DB. |
 | **API3: Broken Object Property Level Authorization** | Mọi DTO đầu vào bật `additionalProperties: false` (chống Mass Assignment); DTO đầu ra lọc thủ công từng trường (ẩn `deleted_at`, `storage_key`, `password`, token). |
 | **API4: Unrestricted Resource Consumption** | Giới hạn `page_size <= 100`, giới hạn dung lượng upload `<= 20 MB`, rate limit cho auth endpoints. |
 | **API5: Broken Function Level Authorization** | Không phơi bày route admin; phân tách rõ thao tác `READ` vs `WRITE` tại tầng service. |
@@ -254,7 +249,7 @@ Hệ thống đóng gói thành các container trong Docker Compose:
 |---|---|---|---|
 | **Production** | `elysia` | `1.4.32` | HTTP framework & TypeBox validation |
 | | `@elysiajs/cors` | `1.4.3` | CORS middleware cho Elysia |
-| | `better-auth` | `1.7.28` | Hệ thống Auth (`secondaryStorage` Redis/RAM, Argon2id hook, bearer, openAPI) |
+| | `ioredis` | `^5.4.2` | Redis client cho `EphemeralStore` (session, rate-limit, idempotency) |
 | | `drizzle-orm` | `0.45.4` | Type-safe SQL ORM |
 | | `pg` | `8.23.1` | PostgreSQL connection pool driver |
 | | `zod` | `4.6.7` | Validate biến môi trường |
@@ -271,7 +266,6 @@ Hệ thống đóng gói thành các container trong Docker Compose:
 | **Production** | `react`, `react-dom` | `19.3.1` | Thư viện giao diện UI |
 | | `react-router` | `^7` | Client-side routing & bảo vệ route |
 | | `@tanstack/react-query` | `5.108.4` | Quản lý cache và server state |
-| | `better-auth` (`better-auth/react`) | `1.7.28` | Client hooks/API giao tiếp với `/api/auth/*` |
 | | `@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit` | `3.35.0` | Trình soạn thảo văn bản pháp luật có cấu trúc |
 | | `@xyflow/react` | `^12` | Canvas vẽ lược đồ tương tác |
 | **Development & Test** | `vite`, `@vitejs/plugin-react` | `8.3.8`, `6.3.0` | Dev server (proxy `/api`) và bundler |
@@ -283,8 +277,8 @@ Hệ thống đóng gói thành các container trong Docker Compose:
 
 | Quyết định | Lựa chọn hiện tại | Phương án thay thế | Lý do & Hệ quả |
 |---|---|---|---|
-| **Runtime & Framework** | Bun + ElysiaJS | FastAPI (Python) / Express + Mongoose | Dùng chung TypeScript cho toàn bộ FE/BE/Test; tích hợp trực tiếp được Better Auth; dữ liệu pháp lý có quan hệ chặt chẽ nên ưu tiên PostgreSQL thay vì NoSQL. |
-| **Quản lý Phiên & Rate Limit** | Better Auth + **Redis `secondaryStorage`** (fallback RAM) | Lưu bảng `session` trên PostgreSQL hoặc tự viết JWT | Thu hồi phiên tức thì O(1) không chạm DB quan hệ, tự động hết hạn bằng TTL native của Redis, dễ chạy local/dev bằng RAM fallback khi chưa bật Redis. |
+| **Runtime & Framework** | Bun + ElysiaJS | FastAPI (Python) / Express + Mongoose | Dùng chung TypeScript cho toàn bộ FE/BE/Test; kiểm chuẩn TypeBox + OpenAPI gọn nhẹ; dữ liệu pháp lý có quan hệ chặt chẽ nên ưu tiên PostgreSQL thay vì NoSQL. |
+| **Quản lý Phiên & Rate Limit** | Auth nội bộ trên Elysia + **Redis `EphemeralStore`** (fallback RAM) | Lưu bảng `account`/`session` trên PostgreSQL hoặc JWT stateless không thu hồi được | Thu hồi phiên tức thì O(1) không chạm DB quan hệ, tự động hết hạn bằng TTL native của Redis, dễ chạy local/dev bằng RAM fallback khi chưa bật Redis. |
 | **Phân trang** | Offset (`page` / `page_size`) | Cursor-based Pagination | Giao diện cần nhảy tới số trang bất kỳ và hiển thị tổng số trang; quy mô bản ghi mỗi workspace ở mức vừa phải (< 100k dòng). |
 | **Upload File** | Tách 2 bước (JSON metadata → Multipart file) | 1 request `multipart` gộp chung | Giữ JSON schema validation chặt chẽ; cho phép upload nhiều tệp và retry độc lập từng tệp. |
 | **Biểu diễn nội dung** | Danh sách phẳng block JSON TipTap + server parse ra cây | Cây lồng nhau cứng ngay trong editor | Giúp thao tác gõ/cắt/dán tự nhiên; server giữ vai trò *Single Source of Truth* để kiểm chuẩn cấu trúc và bảo vệ tham chiếu. |

@@ -1,0 +1,1456 @@
+{
+  "info": {
+    "name": "LexImpact API 1.0 (Auth, RBAC & Audit)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Bộ kiểm thử API cho phiên bản 1.0 khớp docs/api-design/open-api.yaml: Platform/Docs, Auth (/api/v1/auth/*), Users (/api/v1/users/me), Admin Users (/api/v1/admin/users) và Immutable Audit Logs (/api/v1/admin/audit-logs). Yêu cầu cấu hình BOOTSTRAP_ADMIN_EMAIL=admin@leximpact.local trên server khi chạy các case Admin."
+  },
+  "item": [
+    {
+      "name": "01 - Platform & Docs",
+      "auth": {
+        "type": "noauth"
+      },
+      "item": [
+        {
+          "name": "01 - Happy Path",
+          "item": [
+            {
+              "name": "GET /healthz (Liveness)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 status ok', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/healthz",
+                  "host": ["{{base_url}}"],
+                  "path": ["healthz"]
+                }
+              }
+            },
+            {
+              "name": "GET /readyz (DB + Redis/RAM cache readiness)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 ready', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.status).to.eql('ready'); pm.expect(j.database).to.eql('ok'); pm.expect(['redis','memory']).to.include(j.cache); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/readyz",
+                  "host": ["{{base_url}}"],
+                  "path": ["readyz"]
+                }
+              }
+            },
+            {
+              "name": "GET /api/v1/openapi.json (OpenAPI 3.1.0 spec)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 OpenAPI 3.1.0 (1.0.0)', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.openapi).to.eql('3.1.0'); pm.expect(j.info.version).to.eql('1.0.0'); pm.expect(j.paths).to.have.property('/auth/register'); pm.expect(j.paths).to.have.property('/users/me'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/openapi.json",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "openapi.json"]
+                }
+              }
+            },
+            {
+              "name": "GET /docs (Swagger UI HTML)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 text/html', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('content-type')).to.include('text/html'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/docs",
+                  "host": ["{{base_url}}"],
+                  "path": ["docs"]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Error Cases",
+          "item": [
+            {
+              "name": "GET /api/v1/nope → 404 RFC 9457 + X-Request-Id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('404 problem+json', () => { pm.response.to.have.status(404); pm.expect(pm.response.headers.get('content-type')).to.eql('application/problem+json'); pm.expect(pm.response.headers.get('x-request-id')).to.eql('postman-req-404'); pm.expect(pm.response.headers.get('x-content-type-options')).to.eql('nosniff'); const j = pm.response.json(); pm.expect(j).to.include.all.keys('type','title','status','detail','instance','code','request_id'); pm.expect(j.code).to.eql('RESOURCE_NOT_FOUND'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "X-Request-Id", "value": "postman-req-404" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/nope",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "nope"]
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/users/me với text/plain → 415 Unsupported Media Type",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('415 UNSUPPORTED_MEDIA_TYPE', () => { pm.response.to.have.status(415); pm.expect(pm.response.headers.get('content-type')).to.eql('application/problem+json'); pm.expect(pm.response.json().code).to.eql('UNSUPPORTED_MEDIA_TYPE'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "text/plain" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "not-json"
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/users/me với JSON hỏng → 400 Malformed Request",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('400 MALFORMED_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.headers.get('content-type')).to.eql('application/problem+json'); pm.expect(pm.response.json().code).to.eql('MALFORMED_REQUEST'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{broken_json"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Auth (/api/v1/auth)",
+      "item": [
+        {
+          "name": "01 - Happy Path",
+          "item": [
+            {
+              "name": "POST /api/v1/auth/register (Bootstrap Admin)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201 tạo mới hoặc 409 đã tồn tại', () => { pm.expect([201, 409]).to.include(pm.response.code); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": { "type": "noauth" },
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/register",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "register"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\",\n  \"display_name\": \"Bootstrap Admin\"\n}"
+                }
+              }
+            },
+            {
+              "name": "POST /api/v1/auth/sessions (Admin Sign-in)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201 + admin_token & admin_user_id', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.expect(j.token).to.be.a('string').and.not.empty; pm.expect(j.user.roles).to.include('ADMIN'); pm.environment.set('admin_token', j.token); pm.environment.set('admin_user_id', j.user.id); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": { "type": "noauth" },
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/sessions",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "sessions"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}"
+                }
+              }
+            },
+            {
+              "name": "POST /api/v1/auth/register (Reader Sign-up)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('reader_email', `reader+${Date.now()}@example.com`);"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201 + reader_token & reader_user_id', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.expect(j.token).to.be.a('string').and.not.empty; pm.expect(j.user.roles).to.eql(['PUBLIC_READER']); pm.environment.set('reader_token', j.token); pm.environment.set('reader_user_id', j.user.id); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": { "type": "noauth" },
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/register",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "register"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{reader_email}}\",\n  \"password\": \"{{user_password}}\",\n  \"display_name\": \"Public Reader Demo\"\n}"
+                }
+              }
+            },
+            {
+              "name": "GET /api/v1/auth/sessions/current",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 có expires_at và user', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j).to.have.property('expires_at'); pm.expect(j.user.email).to.eql(pm.environment.get('reader_email')); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{reader_token}}", "type": "string" }]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/sessions/current",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "sessions", "current"]
+                }
+              }
+            },
+            {
+              "name": "DELETE /api/v1/auth/sessions/current (Đăng xuất thu hồi phiên)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('204 sign-out', () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{reader_token}}", "type": "string" }]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/sessions/current",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "sessions", "current"]
+                }
+              }
+            },
+            {
+              "name": "Dùng reader_token sau khi thu hồi → 401 UNAUTHENTICATED",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 token đã thu hồi', () => { pm.response.to.have.status(401); pm.expect(pm.response.headers.get('www-authenticate')).to.include('Bearer'); pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{reader_token}}", "type": "string" }]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                }
+              }
+            },
+            {
+              "name": "POST /api/v1/auth/sessions (Reader Sign-in lấy token mới)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201 + cập nhật reader_token', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.expect(j.token).to.be.a('string').and.not.empty; pm.environment.set('reader_token', j.token); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": { "type": "noauth" },
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/sessions",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "sessions"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{reader_email}}\",\n  \"password\": \"{{user_password}}\"\n}"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Error Cases",
+          "item": [
+            {
+              "name": "Register mật khẩu ngắn (< 8 ký tự) → 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('422 VALIDATION_ERROR', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": { "type": "noauth" },
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/register",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "register"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"short+{{$timestamp}}@example.com\",\n  \"password\": \"123\",\n  \"display_name\": \"Short\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Register email đã tồn tại → 409 DUPLICATE_RESOURCE",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('409 email trùng', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('DUPLICATE_RESOURCE'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": { "type": "noauth" },
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/register",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "register"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{reader_email}}\",\n  \"password\": \"{{user_password}}\",\n  \"display_name\": \"Dup\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Sign-in sai mật khẩu → 401 UNAUTHENTICATED",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 sai mật khẩu', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": { "type": "noauth" },
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/sessions",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "sessions"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{reader_email}}\",\n  \"password\": \"WrongPassword!999\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Không gửi token/cookie → 401 UNAUTHENTICATED",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 thiếu token', () => { pm.response.to.have.status(401); pm.expect(pm.response.headers.get('content-type')).to.eql('application/problem+json'); pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'); });"
+                    ]
+                  }
+                }
+              ],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              },
+              "request": {
+                "method": "GET",
+                "auth": { "type": "noauth" },
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                }
+              }
+            },
+            {
+              "name": "Gửi Bearer token rác → 401 UNAUTHENTICATED",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 token rác', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "garbage-invalid-token", "type": "string" }]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Users (/users/me)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{reader_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "01 - Happy Path",
+          "item": [
+            {
+              "name": "GET /api/v1/users/me (hồ sơ & roles mặc định)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 hồ sơ hiện tại + no-store', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('cache-control')).to.include('no-store'); const j = pm.response.json(); pm.expect(j.roles).to.include('PUBLIC_READER'); pm.expect(j).to.not.have.property('password_hash'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/users/me (application/json)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 cập nhật display_name', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().display_name).to.eql('Reader Updated'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"display_name\": \"Reader Updated\"\n}"
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/users/me (application/merge-patch+json)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 merge-patch+json', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().display_name).to.eql('Reader Merge Patch'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/merge-patch+json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"display_name\": \"Reader Merge Patch\"\n}"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Error Cases",
+          "item": [
+            {
+              "name": "PATCH /api/v1/users/me tự gửi roles (mass assignment) → 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('422 VALIDATION_ERROR', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"display_name\": \"Hacker\",\n  \"roles\": [\n    \"ADMIN\"\n  ]\n}"
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/users/me display_name chỉ có khoảng trắng → 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('422 VALIDATION_ERROR', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"display_name\": \"   \"\n}"
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/users/me body rỗng {} → 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('422 VALIDATION_ERROR', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Admin Users (/admin/users)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "01 - Happy Path",
+          "item": [
+            {
+              "name": "GET /api/v1/admin/users (phân trang + Link)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 + pagination + Link', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('link')).to.be.a('string'); const j = pm.response.json(); pm.expect(j.data.length).to.be.at.least(2); pm.expect(j.pagination.page).to.eql(1); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users?page=1&page_size=10&sort=-created_at",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users"],
+                  "query": [
+                    { "key": "page", "value": "1" },
+                    { "key": "page_size", "value": "10" },
+                    { "key": "sort", "value": "-created_at" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /api/v1/admin/users (lọc role + sparse fields)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 sparse fields', () => { pm.response.to.have.status(200); const first = pm.response.json().data[0]; pm.expect(first).to.have.property('id'); pm.expect(first).to.have.property('email'); pm.expect(first).to.have.property('roles'); pm.expect(first).to.not.have.property('created_at'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users?role=PUBLIC_READER&fields=email,roles",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users"],
+                  "query": [
+                    { "key": "role", "value": "PUBLIC_READER" },
+                    { "key": "fields", "value": "email,roles" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /api/v1/admin/users/:user_id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 chi tiết user', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().id).to.eql(pm.environment.get('reader_user_id')); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users/{{reader_user_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users", "{{reader_user_id}}"]
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/admin/users/:user_id (cấp thêm role CURATOR)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 roles updated', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().roles).to.include.members(['PUBLIC_READER','CURATOR']); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users/{{reader_user_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users", "{{reader_user_id}}"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"roles\": [\n    \"PUBLIC_READER\",\n    \"CURATOR\"\n  ]\n}"
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/admin/users/:user_id (tạm khóa SUSPENDED)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 user SUSPENDED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().user_status).to.eql('SUSPENDED'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users/{{reader_user_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users", "{{reader_user_id}}"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_status\": \"SUSPENDED\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Token của user bị SUSPENDED lập tức bị từ chối 401",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 phiên bị thu hồi khi khóa tài khoản', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{reader_token}}", "type": "string" }]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/me",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "users", "me"]
+                }
+              }
+            },
+            {
+              "name": "PATCH /api/v1/admin/users/:user_id (mở khóa lại ACTIVE)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 user ACTIVE', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().user_status).to.eql('ACTIVE'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users/{{reader_user_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users", "{{reader_user_id}}"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_status\": \"ACTIVE\"\n}"
+                }
+              }
+            },
+            {
+              "name": "POST /api/v1/auth/sessions (Reader đăng nhập lại sau mở khóa)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201 đăng nhập lại thành công', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.expect(j.token).to.be.a('string').and.not.empty; pm.environment.set('reader_token', j.token); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": { "type": "noauth" },
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/auth/sessions",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "auth", "sessions"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{reader_email}}\",\n  \"password\": \"{{user_password}}\"\n}"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Error Cases",
+          "item": [
+            {
+              "name": "PUBLIC_READER gọi GET /admin/users → 403 FORBIDDEN (ghi audit DENIED)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('FORBIDDEN'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{reader_token}}", "type": "string" }]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users"]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/users với sort không hợp lệ → 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('400 INVALID_QUERY_PARAMETER', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_QUERY_PARAMETER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users?sort=password",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users"],
+                  "query": [
+                    { "key": "sort", "value": "password" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/users với fields không hợp lệ → 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('400 INVALID_QUERY_PARAMETER', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_QUERY_PARAMETER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users?fields=password_hash",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users"],
+                  "query": [
+                    { "key": "fields", "value": "password_hash" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/users page_size=500 → 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('400 page_size > 100', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_QUERY_PARAMETER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users?page_size=500",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users"],
+                  "query": [
+                    { "key": "page_size", "value": "500" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/users/:user_id UUID sai định dạng → 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('400 UUID sai', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_QUERY_PARAMETER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users/not-a-uuid",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users", "not-a-uuid"]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/users/:user_id không tồn tại → 404",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('404 RESOURCE_NOT_FOUND', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users/00000000-0000-4000-8000-000000000000",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users", "00000000-0000-4000-8000-000000000000"]
+                }
+              }
+            },
+            {
+              "name": "PATCH tước quyền ADMIN cuối cùng → 409 CANNOT_REMOVE_LAST_ADMIN",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('409 CANNOT_REMOVE_LAST_ADMIN', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('CANNOT_REMOVE_LAST_ADMIN'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users/{{admin_user_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users", "{{admin_user_id}}"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"roles\": [\n    \"PUBLIC_READER\"\n  ]\n}"
+                }
+              }
+            },
+            {
+              "name": "PATCH roles=[] (mảng rỗng) → 422 VALIDATION_ERROR",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('422 VALIDATION_ERROR', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/users/{{reader_user_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "users", "{{reader_user_id}}"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"roles\": []\n}"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Audit Logs (/admin/audit-logs)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "01 - Happy Path",
+          "item": [
+            {
+              "name": "GET /api/v1/admin/audit-logs (mới nhất + lưu audit_log_id)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 danh sách audit + Link', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('link')).to.be.a('string'); const j = pm.response.json(); pm.expect(j.data.length).to.be.at.least(1); pm.environment.set('audit_log_id', j.data[0].id); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs?page=1&page_size=20&sort=-created_at",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs"],
+                  "query": [
+                    { "key": "page", "value": "1" },
+                    { "key": "page_size", "value": "20" },
+                    { "key": "sort", "value": "-created_at" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /api/v1/admin/audit-logs lọc action=USER_STATUS_UPDATED",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 có log khóa tài khoản', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.data.length).to.be.at.least(1); pm.expect(j.data[0].action).to.eql('USER_STATUS_UPDATED'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs?action=USER_STATUS_UPDATED&target_id={{reader_user_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs"],
+                  "query": [
+                    { "key": "action", "value": "USER_STATUS_UPDATED" },
+                    { "key": "target_id", "value": "{{reader_user_id}}" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /api/v1/admin/audit-logs lọc result=DENIED",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 có log ACCESS_DENIED', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.data.length).to.be.at.least(1); pm.expect(j.data[0].result).to.eql('DENIED'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs?result=DENIED",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs"],
+                  "query": [
+                    { "key": "result", "value": "DENIED" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /api/v1/admin/audit-logs/:log_id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200 chi tiết audit log', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.id).to.eql(pm.environment.get('audit_log_id')); pm.expect(j).to.include.all.keys('id','actor_id','action','target_type','target_id','result','request_id','created_at'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs/{{audit_log_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs", "{{audit_log_id}}"]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Error Cases",
+          "item": [
+            {
+              "name": "PUBLIC_READER gọi GET /admin/audit-logs → 403 FORBIDDEN",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('FORBIDDEN'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{reader_token}}", "type": "string" }]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs"]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/audit-logs với result không hợp lệ → 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('400 INVALID_QUERY_PARAMETER', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_QUERY_PARAMETER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs?result=UNKNOWN",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs"],
+                  "query": [
+                    { "key": "result", "value": "UNKNOWN" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/audit-logs với sort không hợp lệ → 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('400 INVALID_QUERY_PARAMETER', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_QUERY_PARAMETER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs?sort=action",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs"],
+                  "query": [
+                    { "key": "sort", "value": "action" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/audit-logs/:log_id UUID sai định dạng → 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('400 UUID sai', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_QUERY_PARAMETER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs/not-a-uuid",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs", "not-a-uuid"]
+                }
+              }
+            },
+            {
+              "name": "GET /admin/audit-logs/:log_id không tồn tại → 404",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('404 RESOURCE_NOT_FOUND', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/audit-logs/00000000-0000-4000-8000-000000000000",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "admin", "audit-logs", "00000000-0000-4000-8000-000000000000"]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
