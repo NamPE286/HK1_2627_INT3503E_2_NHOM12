@@ -1,161 +1,130 @@
 <script lang="ts">
-    import { ChevronDown, ChevronRight, BookOpen, FileCode2, ListOrdered, Dot } from "lucide-svelte";
-    import type { OutlineNode } from "../types";
+    import { ChevronDown, ChevronRight } from "lucide-svelte";
+    import { ide } from "$lib/stores/ide.svelte";
+    import type { OutlineNode } from "$lib/types";
     import OutlineTree from "./OutlineTree.svelte";
 
-    let {
-        nodes = [],
-        depth = 0,
-        onSelectLine,
-    }: {
-        nodes: OutlineNode[];
-        depth?: number;
-        onSelectLine: (line: number) => void;
-    } = $props();
+    let { nodes, depth = 0 }: { nodes: OutlineNode[]; depth?: number } = $props();
+    let collapsed = $state<Record<string, boolean>>({});
 
-    let collapsed = $state<Record<number, boolean>>({});
-
-    function toggle(idx: number) {
-        collapsed[idx] = !collapsed[idx];
+    function nodeKey(node: OutlineNode): string {
+        return `${node.kind}:${node.start_line}:${node.number}`;
     }
 
-    function labelFor(node: OutlineNode): string {
-        const prefix =
-            node.kind === "CHAPTER"
-                ? `Chương ${node.number}`
-                : node.kind === "ARTICLE"
-                  ? `Điều ${node.number}`
-                  : node.kind === "CLAUSE"
-                    ? `Khoản ${node.number}`
-                    : `Điểm ${node.number}`;
-        return node.title ? `${prefix}. ${node.title}` : prefix;
+    function toggle(key: string) {
+        collapsed[key] = !collapsed[key];
+    }
+
+    function formatLabel(node: OutlineNode): string {
+        const num = node.number?.trim() ?? "";
+        const title = node.title?.trim() ?? "";
+        if (node.kind === "CHAPTER") {
+            const cleanNum = num.replace(/^Chương\s+/i, "");
+            return cleanNum
+                ? `Chương ${cleanNum}${title ? `. ${title}` : ""}`
+                : title || "Chương";
+        }
+        if (node.kind === "ARTICLE") {
+            const cleanNum = num.replace(/^Điều\s+/i, "");
+            return cleanNum
+                ? `Điều ${cleanNum}${title ? `. ${title}` : ""}`
+                : title || "Điều";
+        }
+        return [num, title].filter(Boolean).join(". ") || node.kind;
     }
 </script>
 
-{#each nodes as node, idx}
-    {@const hasChildren = Boolean(node.children && node.children.length > 0)}
-    {@const isCollapsed = Boolean(collapsed[idx])}
-    <div class="tree-row-wrap">
-        <div
-            class="tree-row"
-            style="padding-left: {8 + depth * 12}px"
-            role="button"
-            tabindex="0"
-            onclick={() => onSelectLine(node.start_line)}
-            onkeydown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectLine(node.start_line);
-                }
-            }}
-        >
-            {#if hasChildren}
-                <button
-                    class="chevron-btn"
-                    type="button"
-                    aria-label="Toggle node"
-                    onclick={(e) => {
-                        e.stopPropagation();
-                        toggle(idx);
-                    }}
-                >
-                    {#if isCollapsed}
-                        <ChevronRight size={13} />
-                    {:else}
-                        <ChevronDown size={13} />
-                    {/if}
-                </button>
-            {:else}
-                <span class="chevron-spacer"></span>
-            {/if}
-
-            <span class="node-icon {node.kind.toLowerCase()}">
-                {#if node.kind === "CHAPTER"}
-                    <BookOpen size={13} />
-                {:else if node.kind === "ARTICLE"}
-                    <FileCode2 size={13} />
-                {:else if node.kind === "CLAUSE"}
-                    <ListOrdered size={13} />
+<ul class="outline-list" style="padding-left: {depth === 0 ? 0 : 12}px">
+    {#each nodes as node (nodeKey(node))}
+        {@const key = nodeKey(node)}
+        {@const hasChildren = (node.children?.length ?? 0) > 0}
+        {@const isCollapsed = !!collapsed[key]}
+        <li>
+            <div class="outline-row">
+                {#if hasChildren}
+                    <button
+                        class="chev-btn"
+                        onclick={() => toggle(key)}
+                        aria-label="Toggle section"
+                    >
+                        {#if isCollapsed}
+                            <ChevronRight size={12} />
+                        {:else}
+                            <ChevronDown size={12} />
+                        {/if}
+                    </button>
                 {:else}
-                    <Dot size={13} />
+                    <span class="chev-spacer"></span>
                 {/if}
-            </span>
-
-            <span class="node-label" title={labelFor(node)}>{labelFor(node)}</span>
-            <span class="node-line">:{node.start_line}</span>
-        </div>
-
-        {#if hasChildren && !isCollapsed && node.children}
-            <OutlineTree nodes={node.children} depth={depth + 1} {onSelectLine} />
-        {/if}
-    </div>
-{/each}
+                <button
+                    class="node-btn"
+                    onclick={() => ide.jumpToLine(node.start_line)}
+                    title={`Line ${node.start_line}`}
+                >
+                    <span class="node-label">{formatLabel(node)}</span>
+                    <span class="node-line">L{node.start_line}</span>
+                </button>
+            </div>
+            {#if hasChildren && !isCollapsed && node.children}
+                <OutlineTree nodes={node.children} depth={depth + 1} />
+            {/if}
+        </li>
+    {/each}
+</ul>
 
 <style>
-    .tree-row {
+    .outline-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+    .outline-row {
         display: flex;
         align-items: center;
-        gap: 4px;
-        height: 22px;
-        padding-right: 8px;
+        gap: 2px;
+        padding: 2px 4px;
+        border-radius: 3px;
+    }
+    .outline-row:hover {
+        background: #2a2d2e;
+    }
+    .chev-btn {
+        background: transparent;
+        border: none;
+        color: #858585;
+        padding: 2px;
         cursor: pointer;
-        color: var(--text);
-        font-size: 12px;
-        user-select: none;
-    }
-
-    .tree-row:hover {
-        background: var(--bg-hover);
-    }
-
-    .chevron-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 14px;
-        height: 14px;
-        color: var(--text-muted);
-        flex-shrink: 0;
-    }
-
-    .chevron-spacer {
-        width: 14px;
-        flex-shrink: 0;
-    }
-
-    .node-icon {
-        display: inline-flex;
+        display: flex;
         align-items: center;
         flex-shrink: 0;
     }
-
-    .node-icon.chapter {
-        color: var(--corpus);
+    .chev-spacer {
+        width: 16px;
+        flex-shrink: 0;
     }
-
-    .node-icon.article {
-        color: var(--draft);
-    }
-
-    .node-icon.clause {
-        color: var(--ok);
-    }
-
-    .node-icon.point {
-        color: var(--text-muted);
-    }
-
-    .node-label {
+    .node-btn {
         flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        color: #cccccc;
+        font-size: 12px;
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 1px 2px;
+    }
+    .node-label {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-
     .node-line {
-        font-family: var(--font-mono);
+        color: #6b7280;
         font-size: 10px;
-        color: var(--text-muted);
         flex-shrink: 0;
     }
 </style>

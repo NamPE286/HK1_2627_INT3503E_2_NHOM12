@@ -29,7 +29,7 @@ export class ApiClient {
         return this.baseUrl;
     }
 
-    private async request<T>(
+    async request<T>(
         method: string,
         path: string,
         options: {
@@ -68,7 +68,7 @@ export class ApiClient {
                 status: 0,
                 detail: err instanceof Error ? err.message : "Failed to connect to Gateway",
             };
-            this.emitLog(method, path, 0, durationMs, "-", problem.detail, problem);
+            this.emitLog(method, path, 0, durationMs, "-", problem.detail ?? problem.title, problem);
             return { ok: false, status: 0, data: null, problem };
         }
 
@@ -194,7 +194,7 @@ export class ApiClient {
     }
 
     getDocument(id: string) {
-        return this.request<LegalDocument>("GET", `/api/v1/documents/${id}`, {
+        return this.request<LegalDocument>("GET", `/api/v1/documents/${encodeURIComponent(id)}`, {
             auth: true,
             workspace: true,
         });
@@ -209,7 +209,7 @@ export class ApiClient {
     }
 
     updateDocument(id: string, title: string, content: string) {
-        return this.request<LegalDocument>("PUT", `/api/v1/documents/${id}`, {
+        return this.request<LegalDocument>("PUT", `/api/v1/documents/${encodeURIComponent(id)}`, {
             auth: true,
             workspace: true,
             body: { title, content },
@@ -217,7 +217,7 @@ export class ApiClient {
     }
 
     deleteDocument(id: string) {
-        return this.request<void>("DELETE", `/api/v1/documents/${id}`, {
+        return this.request<void>("DELETE", `/api/v1/documents/${encodeURIComponent(id)}`, {
             auth: true,
             workspace: true,
         });
@@ -236,26 +236,13 @@ export class ApiClient {
     }
 
     listVersions(id: string) {
-        return this.request<{ items: DocumentVersion[] }>("GET", `/api/v1/documents/${id}/versions`, {
-            auth: true,
-            workspace: true,
-        });
-    }
-
-    testUnauth401() {
-        return this.request("GET", "/api/v1/documents", { auth: false, workspace: false });
-    }
-
-    testInternal404() {
-        return this.request("GET", "/internal/v1/documents", { auth: false, workspace: false });
-    }
-
-    testIdempotencyConflict409(email: string) {
-        return this.register(
-            `conflict-${Date.now()}@lexide.vn`,
-            "Password123!",
-            "Conflict Test",
-            `reg-${email}`,
+        return this.request<{ items: DocumentVersion[] }>(
+            "GET",
+            `/api/v1/documents/${encodeURIComponent(id)}/versions`,
+            {
+                auth: true,
+                workspace: true,
+            },
         );
     }
 }

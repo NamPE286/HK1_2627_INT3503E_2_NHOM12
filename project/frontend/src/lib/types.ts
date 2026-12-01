@@ -1,13 +1,5 @@
 export type DocumentKind = "CORPUS" | "DRAFT";
 
-export interface UserProfile {
-    id: string;
-    email: string;
-    full_name: string;
-    role: string;
-    created_at?: string;
-}
-
 export interface Workspace {
     id: string;
     name: string;
@@ -47,13 +39,25 @@ export interface DocumentVersion {
     created_at: string;
 }
 
+export interface EditorTab {
+    id: string;
+    title: string;
+    kind: DocumentKind;
+    version: number;
+    content: string;
+    savedContent: string;
+    dirty: boolean;
+}
+
 export interface ProblemDetails {
     type: string;
     title: string;
     status: number;
-    detail: string;
+    detail?: string;
     instance?: string;
     correlation_id?: string;
+    error_code?: string;
+    errors?: Array<{ field?: string; message: string }>;
 }
 
 export interface ApiLogEntry {
