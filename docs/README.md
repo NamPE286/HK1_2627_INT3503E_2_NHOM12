@@ -1,222 +1,48 @@
-# Mô tả nghiệp vụ
+# Trung tâm Tài liệu Hệ thống — LexImpact (`docs/`)
 
-## PigeonNet
-
-Hệ thống là một nền tảng mạng xã hội cho phép người dùng chia sẻ nội dung dưới dạng bài viết, tham gia thảo luận, phản hồi các bài viết của người khác và đánh giá nội dung thông qua cơ chế Upvote/Downvote.
-
-Khác với mô hình mạng xã hội truyền thống sử dụng hai đối tượng Post và Comment riêng biệt, hệ thống thống nhất toàn bộ nội dung thảo luận thành một Resource duy nhất là Post.
-
-Mỗi Post có thể là:
-
-- **Original Post:** Bài viết nguyên bản, khởi tạo một cuộc thảo luận.
-- **Reply Post:** Bài viết phản hồi trực tiếp một Post khác.
-
-Các Reply Post có thể tiếp tục nhận phản hồi, hình thành cấu trúc thảo luận phân cấp (nested discussion/thread) thông qua trường `parentPostId`. Nhờ đó, người dùng có thể tham gia thảo luận nhiều tầng mà không cần một cơ chế Comment riêng biệt.
-
-Hệ thống sử dụng cơ chế Upvote/Downvote để cộng đồng đánh giá chất lượng nội dung. Đồng thời, người dùng có thể theo dõi những người dùng khác, khám phá bài viết theo chủ đề và báo cáo nội dung không phù hợp.
-
-Bên cạnh các nghiệp vụ mạng xã hội cốt lõi, hệ thống tích hợp AI nhằm hỗ trợ quản lý chất lượng nội dung và nâng cao trải nghiệm thảo luận, tập trung vào hai khả năng chính:
-
-- **Content Moderation:** Tự động phân tích và phát hiện nội dung có dấu hiệu vi phạm (dựa trên `MODERATION_RESULT`).
-- **Content Labeling & Classification (Dán nhãn & Phân loại nội dung):** AI tự động phân tích văn bản của bài viết để dán nhãn (label) và phân loại bài viết vào các nhóm chủ đề (Topic) phù hợp một cách tự động (dựa trên `CONTENT_CLASSIFICATION`). Điều này giúp việc gợi ý, tìm kiếm và lọc nội dung theo chủ đề trở nên chính xác và tự động hóa cao hơn.
-
--> Hệ thống hướng đến việc xây dựng một môi trường thảo luận trực tuyến có cấu trúc, nơi nội dung được quản lý thống nhất, cộng đồng có thể tham gia đánh giá và AI đóng vai trò hỗ trợ kiểm duyệt, phân loại thông tin.
+Thư mục này lưu toàn bộ đặc tả nghiệp vụ, thiết kế kiến trúc, hợp đồng API, quy chuẩn kỹ thuật và ghi chú phát hành chính thức của **LexImpact**.
 
 ---
 
-## 🛠 Tech Stack
+## 1. Lộ trình Đọc & Tiếp cận Hệ thống (Recommended Reading Order)
 
+Dành cho thành viên mới tiếp cận dự án từ đầu:
 
-| Thành phần       | Công nghệ              | Mô tả / Vai trò                                                                                      |
-| :------------------- | :------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| **Frontend**       | React (Vite, JavaScript) | Xây dựng giao diện người dùng (SPA), quản lý state, hiển thị luồng thảo luận dạng nested. |
-| **Backend**        | FastAPI (Python)         | Xử lý API RESTful, hiệu năng cao (async/await), tự động sinh tài liệu Swagger UI/ReDoc.        |
-| **Database**       | MySQL                    | Cơ sở dữ liệu quan hệ lưu trữ User, Post, Topic, Vote, và các kết quả phân tích từ AI.    |
-| **Authentication** | JWT                      | Xác thực và phân quyền (sử dụng Bearer Token).                                                   |
-
----
-
-**JWT (JSON Web Token)**:
-
-- Mọi API bảo vệ yêu cầu header: `Authorization: Bearer <access_token>`.
-- JWT chứa các claims cơ bản: `sub` (userId), `role` (user/admin), và thời gian hết hạn (`exp`).
+1. **Hiểu bài toán & ranh giới nghiệp vụ**: [`api-design/system-specification.md`](./api-design/system-specification.md) — SRS v1.1 (tác nhân, use cases, nguyên tắc thiết kế `BP-01..08`, business rules `BR-001..020`, yêu cầu phi chức năng `NFR-001..020`).
+2. **Hiểu lộ trình chia phiên bản gia tăng (`v0 → v6`)**: [`api-design/versioning.md`](./api-design/versioning.md) — phạm vi nghiệp vụ, resources và danh sách endpoint mở rộng ở mỗi phiên bản.
+3. **Nắm bức tranh công nghệ & tiêu chuẩn tích hợp**: [`architecture/techstack.md`](./architecture/techstack.md) — Bun, ElysiaJS, Better Auth (Redis/RAM `secondaryStorage`), PostgreSQL 16, Drizzle ORM, OpenAPI 3.1, RFC/OWASP standards.
+4. **Nắm thiết kế cơ sở dữ liệu & bộ nhớ đệm**: [`architecture/database.md`](./architecture/database.md) và [`architecture/database.sql`](./architecture/database.sql) — phân tách dữ liệu bền vững (PostgreSQL) và dữ liệu xác thực ngắn hạn (Redis/RAM), ERD, chỉ mục tìm kiếm tiếng Việt.
+5. **Xem hợp đồng REST API chi tiết**: [`api-design/open-api.yaml`](./api-design/open-api.yaml) — OpenAPI 3.1.0 cho `v0 + v1`.
+6. **Tuân thủ quy chuẩn phát triển & AI agent**: [`ai-rules/`](./ai-rules/00-workflow.md) — quy trình Design-first, REST naming, RFC 9457 errors, phân trang/lọc và domain rules.
+7. **Xem trạng thái thực thi từng mốc**: [`release-notes/v0.md`](./release-notes/v0.md).
 
 ---
 
-## 🌐 RESTful API & Data Model Resource Design
+## 2. Danh mục Tài liệu trong `docs/`
 
-Dưới đây là một số endpoint dự kiến:
-
-### 1. Authentication Resource
-
-
-| Method | Endpoint                | Chức năng                                          |
-| :------- | :------------------------ | :----------------------------------------------------- |
-| `POST` | `/api/v1/auth/register` | Đăng ký tài khoản mới (tạo User và Profile). |
-| `POST` | `/api/v1/auth/login`    | Đăng nhập, trả về Access Token (JWT).           |
-
-### 2. Users & Profiles Resource
-
-
-| Method   | Endpoint                          | Chức năng                                     |
-| :--------- | :---------------------------------- | :------------------------------------------------ |
-| `GET`    | `/api/v1/users/{user_id}`         | Lấy thông tin cơ bản của user.             |
-| `GET`    | `/api/v1/users/{user_id}/profile` | Lấy thông tin Profile (bio, avatar).          |
-| `PATCH`  | `/api/v1/users/me/profile`        | Cập nhật thông tin Profile (yêu cầu Auth). |
-| `POST`   | `/api/v1/users/{user_id}/follow`  | Theo dõi một user khác.                      |
-| `DELETE` | `/api/v1/users/{user_id}/follow`  | Bỏ theo dõi.                                  |
-
-### 3. Posts Resource (Hỗ trợ Nested Thread)
-
-
-| Method   | Endpoint                          | Chức năng                                                           |
-| :--------- | :---------------------------------- | :---------------------------------------------------------------------- |
-| `GET`    | `/api/v1/posts`                   | Lấy danh sách bài viết gốc (Original Post) phân trang.          |
-| `POST`   | `/api/v1/posts`                   | Tạo bài viết gốc mới.                                            |
-| `GET`    | `/api/v1/posts/{post_id}`         | Lấy chi tiết một bài viết.                                       |
-| `GET`    | `/api/v1/posts/{post_id}/replies` | Lấy danh sách các bài viết phản hồi (Reply Post) trực thuộc. |
-| `POST`   | `/api/v1/posts/{post_id}/replies` | Tạo bài viết phản hồi (gắn `parentPostId` = `post_id`).         |
-| `DELETE` | `/api/v1/posts/{post_id}`         | Xoá bài viết (yêu cầu Auth & quyền sở hữu).                   |
-
-### 4. Interactions Resource (Votes & Reports)
-
-
-| Method | Endpoint                          | Chức năng                                                      |
-| :------- | :---------------------------------- | :----------------------------------------------------------------- |
-| `POST` | `/api/v1/posts/{post_id}/votes`   | Upvote hoặc Downvote bài viết (Body: `{ "voteType": "UP" }`). |
-| `POST` | `/api/v1/posts/{post_id}/reports` | Báo cáo bài viết vi phạm (Body: `reason`, `description`).   |
-
-### 5. Topics Resource
-
-
-| Method | Endpoint                      | Chức năng                                                |
-| :------- | :------------------------------ | :----------------------------------------------------------- |
-| `GET`  | `/api/v1/topics`              | Lấy danh sách các chủ đề hiện có.                  |
-| `GET`  | `/api/v1/topics/{slug}/posts` | Lấy danh sách bài viết thuộc một chủ đề cụ thể. |
-
-### 6. AI Results Resource (Internal)
-
-
-| Method | Endpoint                            | Chức năng                                                                                     |
-| :------- | :------------------------------------ | :------------------------------------------------------------------------------------------------ |
-| `GET`  | `/api/v1/posts/{post_id}/ai-labels` | Lấy kết quả phân loại/dán nhãn chủ đề của bài viết (từ `CONTENT_CLASSIFICATION`). |
+| Phân nhóm | Tệp tài liệu | Mô tả ngắn |
+|---|---|---|
+| **Nghiệp vụ & Lộ trình** | [`api-design/system-specification.md`](./api-design/system-specification.md) | Đặc tả yêu cầu hệ thống (SRS v1.1), `Profile` độc lập, Auth Redis/RAM. |
+| | [`api-design/versioning.md`](./api-design/versioning.md) | Lộ trình 7 phiên bản additive `v0 → v6` kèm ma trận truy vết SRS. |
+| | [`api-design/open-api.yaml`](./api-design/open-api.yaml) | Hợp đồng OpenAPI 3.1.0 (nguồn sự thật cho Swagger UI & Frontend types). |
+| | [`figures/leximpact_use_case_diagram.png`](./figures/leximpact_use_case_diagram.png) | Sơ đồ Use Case tổng thể của hệ thống. |
+| **Kiến trúc & Dữ liệu** | [`architecture/techstack.md`](./architecture/techstack.md) | Ngăn xếp công nghệ FE/BE, chuẩn bảo mật, testing pyramid & Docker. |
+| | [`architecture/database.md`](./architecture/database.md) | Kiến trúc lưu trữ PostgreSQL 16 + Redis/RAM keyspace & ERD `v0 + v1`. |
+| | [`architecture/database.sql`](./architecture/database.sql) | Script DDL PostgreSQL 16 (`v0 + v1`) có triggers bất biến & index tiếng Việt. |
+| **Quy chuẩn (AI Rules)** | [`ai-rules/00-workflow.md`](./ai-rules/00-workflow.md) | Quy trình làm việc Design-first, Git, bằng chứng kiểm thử & pitfalls. |
+| | [`ai-rules/01-api-design.md`](./ai-rules/01-api-design.md) | Quy tắc REST path, naming, HTTP methods, OCC (`ETag`) & status codes. |
+| | [`ai-rules/02-errors.md`](./ai-rules/02-errors.md) | Định dạng lỗi chuẩn **RFC 9457** (`application/problem+json`) & bảng mã lỗi. |
+| | [`ai-rules/03-collections.md`](./ai-rules/03-collections.md) | Phân trang offset + `Link`, lọc, sắp xếp whitelist, sparse fields & chống N+1. |
+| | [`ai-rules/04-openapi.md`](./ai-rules/04-openapi.md) | Quy chuẩn soạn thảo & lint OpenAPI 3.1.0 bằng Spectral. |
+| | [`ai-rules/11-domain-rules.md`](./ai-rules/11-domain-rules.md) | Bất biến nghiệp vụ pháp lý từ SRS v1.1 và quy tắc đánh số Điều/Khoản/Điểm. |
+| **Phát hành (Releases)** | [`release-notes/v0.md`](./release-notes/v0.md) | Ghi chú phát hành phiên bản `v0` (Auth Redis/RAM, RBAC, Admin Users, Audit Logs). |
 
 ---
 
-## 📊 ERD
+## 3. Hướng dẫn Chuẩn bị Tài nguyên Phát triển
 
-```mermaid
-erDiagram
-    USER {
-        UUID id PK
-        string username
-        string email
-        string passwordHash
-        string status
-        datetime createdAt
-    }
-
-    PROFILE {
-        UUID userId PK,FK
-        string displayName
-        string bio
-        string avatarUrl
-        datetime updatedAt
-    }
-
-    POST {
-        UUID id PK
-        UUID authorId FK
-        UUID parentPostId FK
-        text content
-        string visibility
-        string status
-        datetime createdAt
-        datetime updatedAt
-    }
-
-    FOLLOW {
-        UUID id PK
-        UUID followerId FK
-        UUID followingId FK
-        datetime createdAt
-    }
-
-    TOPIC {
-        UUID id PK
-        string name
-        string slug
-        string description
-    }
-
-    POST_TOPIC {
-        UUID postId PK,FK
-        UUID topicId PK,FK
-    }
-
-    VOTE {
-        UUID id PK
-        UUID userId FK
-        UUID postId FK
-        string voteType
-        datetime createdAt
-        datetime updatedAt
-    }
-
-    REPORT {
-        UUID id PK
-        UUID reporterId FK
-        UUID postId FK
-        string reason
-        string description
-        string status
-        datetime createdAt
-    }
-
-    MODERATION_RESULT {
-        UUID id PK
-        UUID postId FK
-        string moderationStatus
-        string riskLevel
-        float confidence
-        string modelVersion
-        datetime createdAt
-    }
-
-    CONTENT_CLASSIFICATION {
-        UUID id PK
-        UUID postId FK
-        string label
-        float confidence
-        string modelVersion
-        datetime createdAt
-    }
-
-    THREAD_SUMMARY {
-        UUID id PK
-        UUID rootPostId FK
-        text summaryText
-        int sourcePostCount
-        datetime sourceUpdatedAt
-        string modelVersion
-        datetime generatedAt
-    }
-
-    %% Relationships
-    USER ||--o| PROFILE : "owns"
-    USER ||--o{ POST : "creates"
-    USER ||--o{ FOLLOW : "follower"
-    USER ||--o{ FOLLOW : "following"
-    USER ||--o{ REPORT : "submits"
-    USER ||--o{ VOTE : "casts"
-
-    POST ||--o{ POST : "parent_of"
-    POST ||--o{ REPORT : "reported"
-    POST ||--o{ MODERATION_RESULT : "analyzed"
-    POST ||--o{ CONTENT_CLASSIFICATION : "classified"
-    POST ||--o{ THREAD_SUMMARY : "summarized"
-    POST ||--o{ VOTE : "receives"
-  
-    POST ||--o{ POST_TOPIC : "categorized"
-    TOPIC ||--o{ POST_TOPIC : "contains"
-```
+1. **Cài đặt Runtime**: Cài **Bun `>= 1.4`** (`curl -fsSL https://bun.sh/install | bash`) để chạy `backend-api`, test suite và lint spec.
+2. **Database & Cache**:
+   - **Test tự động (`bun test`)**: Không cần cài Postgres hay Redis — bộ test chạy **PGlite** (Postgres WASM in-memory) và **InMemoryTTLStore** (RAM).
+   - **Chạy local dev / Postman**: Cần **PostgreSQL 16** (Docker hoặc bản cài máy) và khuyến nghị **Redis 7** (nếu không bật Redis, API tự động dùng RAM fallback).
+3. **Kiểm tra chất lượng tài liệu API**: Chạy `bun run lint:spec` trong [`backend-api`](../backend-api/README.md) sau mọi thay đổi đối với [`open-api.yaml`](./api-design/open-api.yaml).

@@ -1,0 +1,2266 @@
+openapi: 3.1.0
+info:
+  title: LexImpact API
+  version: 1.0.0
+  contact:
+    name: LexImpact Engineering Team
+    email: engineering@leximpact.example
+  description: |
+    Đặc tả hợp đồng REST API (design-first, OpenAPI 3.1.0) cho nền tảng **LexImpact** — phạm vi triển khai **v0 + v1** (theo lộ trình tại `docs/api-design/versioning.md` và SRS v1.1 tại `docs/api-design/system-specification.md`).
+
+    ## Phạm vi phiên bản 1.0.0 (`v0 + v1`)
+    - **v0 — Xác thực, RBAC & Quản trị hệ thống**:
+      - Tài khoản người dùng hiện tại (`/users/me`).
+      - Quản trị tài khoản, phân vai trò hệ thống (`PUBLIC_READER`, `LEGAL_PROFESSIONAL`, `CURATOR`, `ADMIN`) và tra cứu nhật ký kiểm toán bất biến (`/admin/users`, `/admin/audit-logs`).
+    - **v1 — Kho văn bản công khai, Profile & Upload Artifact** (cho 2 tác nhân `ADMIN` và `PUBLIC_READER`):
+      - Quản lý `Profile` độc lập — phạm vi lớn nhất cấp hệ thống tương tự `Collection` (`/profiles`) và nguồn khai thác hợp pháp (`/external-sources`).
+      - Tạo, hiệu chỉnh metadata văn bản pháp luật (`/profiles/{profile_id}/legal-documents`, `/legal-documents/{document_id}`), upload và tải tệp nguồn bất biến kèm SHA-256 (`/legal-documents/{document_id}/artifacts`, `/artifacts/{artifact_id}/content`).
+      - Tra cứu công khai đa Profile (`/legal-documents`) cho `PUBLIC_READER` (không bắt buộc đăng nhập với Profile `visibility=PUBLIC`).
+
+    ## Endpoint ngoài phạm vi `/api/v1`
+    - **Xác thực (Better Auth)**: `/api/auth/sign-up/email`, `/api/auth/sign-in/email`, `/api/auth/sign-out`, `/api/auth/get-session` — tài liệu riêng được Better Auth sinh tại `/api/auth/reference`.
+    - **Health Probes (Ops)**: `GET /healthz` (liveness) và `GET /readyz` (readiness, kiểm tra kết nối PostgreSQL / Redis).
+
+    ## Xác thực & Quy ước chung
+    - Hỗ trợ song song Cookie phiên `HttpOnly; SameSite=Lax` (`better-auth.session_token`) cho trình duyệt SPA và `Authorization: Bearer <token>` (nhận từ header `set-auth-token`) cho CLI/script/Postman.
+    - Trạng thái xác thực động (**session/bearer token, verification token, bộ đếm rate limit, idempotency key**) được lưu trên **Redis** (tự động fallback sang **RAM in-memory** khi chưa cấu hình Redis), không tạo bảng session/token trên PostgreSQL.
+    - Mọi phản hồi lỗi trên `/api/v1/*` tuân thủ **RFC 9457** (`application/problem+json`) kèm `request_id` khớp header `X-Request-Id`.
+    - Các endpoint phân trang trả về `{ "data": [...], "pagination": {...} }` và header `Link` chuẩn **RFC 8288**.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development server
+  - url: https://staging.leximpact.example/api/v1
+    description: Staging server
+tags:
+  - name: Users
+    description: Hồ sơ và quyền truy cập của tài khoản đang đăng nhập (v0).
+  - name: AdminUsers
+    description: Quản lý tài khoản và phân quyền RBAC hệ thống dành cho System Administrator (v0).
+  - name: AuditLogs
+    description: Tra cứu nhật ký kiểm toán bất biến của hệ thống (v0).
+  - name: Profiles
+    description: Quản lý Profile độc lập — phạm vi tập hợp văn bản lớn nhất cấp hệ thống (tương tự Collection với chế độ PUBLIC/PRIVATE) (v1).
+  - name: ExternalSources
+    description: Quản lý danh mục nguồn dữ liệu bên ngoài được phép khai thác (v1).
+  - name: LegalDocuments
+    description: Quản lý metadata và tra cứu công khai văn bản pháp luật trong Public Legal Repository (v1).
+  - name: DocumentArtifacts
+    description: Upload, kiểm tra toàn vẹn (SHA-256) và tải xuống tệp nguồn bất biến (HTML/PDF/DOCX) của văn bản (v1).
+
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+
+paths:
+  # ============================================================================
+  # v0 — Users & Admin RBAC / Audit
+  # ============================================================================
+  /users/me:
+    get:
+      tags: [Users]
+      operationId: getCurrentUser
+      summary: Lấy thông tin tài khoản hiện tại
+      description: Trả về thông tin định danh công khai và danh sách vai trò hệ thống của người dùng đang đăng nhập. Không trả về mật khẩu, token phiên hay thông tin nhạy cảm nội bộ.
+      responses:
+        "200":
+          description: Thông tin tài khoản hiện tại.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    patch:
+      tags: [Users]
+      operationId: updateCurrentUser
+      summary: Cập nhật hồ sơ cá nhân
+      description: Cho phép người dùng cập nhật tên hiển thị (`display_name`). Không cho phép tự thay đổi `roles` hoặc `user_status` (gửi field ngoài schema trả về `422`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CurrentUserUpdate"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/CurrentUserUpdate"
+      responses:
+        "200":
+          description: Hồ sơ đã được cập nhật.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /admin/users:
+    get:
+      tags: [AdminUsers]
+      operationId: listUsers
+      summary: Liệt kê tài khoản người dùng (ADMIN)
+      description: Dành riêng cho `ADMIN`. Hỗ trợ lọc theo từ khóa tên/email, vai trò hệ thống và trạng thái tài khoản.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Fields"
+        - name: q
+          in: query
+          description: Tìm theo tên hiển thị hoặc email (không phân biệt hoa thường).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: role
+          in: query
+          description: Lọc theo vai trò hệ thống.
+          schema:
+            $ref: "#/components/schemas/Role"
+        - name: user_status
+          in: query
+          description: Lọc theo trạng thái tài khoản.
+          schema:
+            $ref: "#/components/schemas/UserStatus"
+        - name: sort
+          in: query
+          description: "Sắp xếp (mặc định `-created_at`). Whitelist: `created_at`, `updated_at`, `email`, `display_name`."
+          schema:
+            type: string
+            default: -created_at
+            maxLength: 100
+      responses:
+        "200":
+          description: Danh sách tài khoản có phân trang.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/users/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [AdminUsers]
+      operationId: getUser
+      summary: Xem chi tiết tài khoản (ADMIN)
+      description: Lấy đầy đủ metadata và vai trò RBAC của một tài khoản theo UUID.
+      responses:
+        "200":
+          description: Chi tiết tài khoản.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [AdminUsers]
+      operationId: updateUser
+      summary: Cập nhật vai trò hoặc trạng thái tài khoản (ADMIN)
+      description: |
+        Gán/thu hồi vai trò (`roles`) hoặc khóa/mở khóa tài khoản (`user_status`).
+        - Khi chuyển sang `SUSPENDED`, hệ thống thu hồi toàn bộ phiên đăng nhập hiện hành của tài khoản đó.
+        - Mọi thay đổi đều tự động ghi nhận vào `audit_logs` (`BR-020`).
+        - Không cho phép tự tước quyền `ADMIN` của chính mình nếu là quản trị viên hoạt động cuối cùng (`409`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserUpdate"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/AdminUserUpdate"
+      responses:
+        "200":
+          description: Tài khoản đã được cập nhật.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /admin/audit-logs:
+    get:
+      tags: [AuditLogs]
+      operationId: listAuditLogs
+      summary: Tra cứu nhật ký kiểm toán hệ thống (ADMIN)
+      description: Nhật ký kiểm toán chỉ đọc (append-only, không cho sửa/xóa) ghi nhận các thao tác quản trị, thay đổi quyền, hiệu chỉnh metadata văn bản và tải lên artifact.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: actor_id
+          in: query
+          description: Lọc theo UUID người thực hiện.
+          schema:
+            type: string
+            format: uuid
+        - name: action
+          in: query
+          description: Lọc theo mã hành động (vd `USER_ROLES_UPDATED`, `DOCUMENT_UPDATED`).
+          schema:
+            type: string
+            maxLength: 100
+        - name: target_type
+          in: query
+          description: Lọc theo loại đối tượng bị tác động (vd `USER`, `PROFILE`, `LEGAL_DOCUMENT`, `DOCUMENT_ARTIFACT`).
+          schema:
+            type: string
+            maxLength: 64
+        - name: target_id
+          in: query
+          description: Lọc theo UUID đối tượng bị tác động.
+          schema:
+            type: string
+            format: uuid
+        - name: result
+          in: query
+          description: Lọc theo kết quả thao tác.
+          schema:
+            $ref: "#/components/schemas/AuditResult"
+        - name: created_after
+          in: query
+          description: Thời điểm bắt đầu (ISO 8601 UTC).
+          schema:
+            type: string
+            format: date-time
+        - name: created_before
+          in: query
+          description: Thời điểm kết thúc (ISO 8601 UTC).
+          schema:
+            type: string
+            format: date-time
+        - name: sort
+          in: query
+          description: "Sắp xếp (mặc định `-created_at`). Whitelist: `created_at`."
+          schema:
+            type: string
+            default: -created_at
+            maxLength: 64
+      responses:
+        "200":
+          description: Danh sách bản ghi audit log có phân trang.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/audit-logs/{log_id}:
+    parameters:
+      - $ref: "#/components/parameters/LogId"
+    get:
+      tags: [AuditLogs]
+      operationId: getAuditLog
+      summary: Xem chi tiết một bản ghi audit log (ADMIN)
+      description: Trả về đầy đủ thông tin chủ thể, đối tượng, `before_state`, `after_state`, địa chỉ IP và `request_id`.
+      responses:
+        "200":
+          description: Chi tiết bản ghi audit log.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLog"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ============================================================================
+  # v1 — Profiles & External Sources
+  # ============================================================================
+  /profiles:
+    get:
+      tags: [Profiles]
+      operationId: listProfiles
+      summary: Duyệt danh sách Profile văn bản
+      description: |
+        - `PUBLIC_READER` (khách không đăng nhập hoặc người dùng phổ thông) chỉ thấy các Profile có `visibility = PUBLIC` và `status = ACTIVE`.
+        - `ADMIN` thấy toàn bộ cả `PUBLIC` lẫn `PRIVATE` và có thể lọc theo `visibility`, `status`.
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Fields"
+        - name: profile_type
+          in: query
+          description: Lọc theo loại Profile.
+          schema:
+            $ref: "#/components/schemas/ProfileType"
+        - name: visibility
+          in: query
+          description: Lọc theo phạm vi hiển thị (khách chỉ lọc được `PUBLIC`).
+          schema:
+            $ref: "#/components/schemas/ProfileVisibility"
+        - name: status
+          in: query
+          description: Lọc theo trạng thái quản lý Profile.
+          schema:
+            $ref: "#/components/schemas/ProfileStatus"
+        - name: q
+          in: query
+          description: Tìm theo tên hoặc mô tả Profile.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: sort
+          in: query
+          description: "Sắp xếp (mặc định `name`). Whitelist: `name`, `created_at`, `updated_at`."
+          schema:
+            type: string
+            default: name
+            maxLength: 64
+      responses:
+        "200":
+          description: Danh sách Profile có phân trang.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    post:
+      tags: [Profiles]
+      operationId: createProfile
+      summary: Tạo Profile mới (ADMIN)
+      description: Tạo một Profile độc lập (phạm vi tập hợp văn bản cấp hệ thống tương tự `Collection`). `slug` phải duy nhất trên toàn hệ thống (`409`).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileCreate"
+      responses:
+        "201":
+          description: Profile đã được tạo.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /profiles/{profile_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProfileId"
+    get:
+      tags: [Profiles]
+      operationId: getProfile
+      summary: Xem chi tiết một Profile
+      description: Kiểm tra quyền truy cập ở tầng backend — nếu Profile là `PRIVATE`, tài khoản không có quyền `ADMIN` nhận `404` để tránh lộ sự tồn tại.
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Chi tiết Profile.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Profiles]
+      operationId: updateProfile
+      summary: Cập nhật thông tin Profile (ADMIN)
+      description: Thay đổi tên, mô tả, `visibility` (`PUBLIC`/`PRIVATE`) hoặc `status` (`ACTIVE`/`ARCHIVED`). Ghi `AuditLog`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileUpdate"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ProfileUpdate"
+      responses:
+        "200":
+          description: Profile đã được cập nhật.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    delete:
+      tags: [Profiles]
+      operationId: deleteProfile
+      summary: Xóa mềm Profile (ADMIN)
+      description: Xóa mềm Profile rỗng (`deleted_at`). Nếu Profile vẫn đang chứa văn bản `PUBLISHED`, hệ thống từ chối bằng `409 RESOURCE_IN_USE` (cần chuyển sang `ARCHIVED` trước).
+      responses:
+        "204":
+          description: Profile đã được xóa mềm.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /external-sources:
+    get:
+      tags: [ExternalSources]
+      operationId: listExternalSources
+      summary: Liệt kê nguồn dữ liệu bên ngoài (ADMIN)
+      description: Danh mục nguồn dữ liệu được phép khai thác để gắn vào các `DocumentArtifact` khi nhập liệu.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: source_type
+          in: query
+          description: Lọc theo loại nguồn dữ liệu.
+          schema:
+            $ref: "#/components/schemas/ExternalSourceType"
+        - name: is_active
+          in: query
+          description: Lọc theo trạng thái kích hoạt nguồn.
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          description: Tìm theo tên nguồn hoặc URL.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: sort
+          in: query
+          description: "Sắp xếp (mặc định `source_name`). Whitelist: `source_name`, `created_at`."
+          schema:
+            type: string
+            default: source_name
+            maxLength: 64
+      responses:
+        "200":
+          description: Danh sách nguồn dữ liệu.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalSourceList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [ExternalSources]
+      operationId: createExternalSource
+      summary: Khai báo nguồn dữ liệu khai thác mới (ADMIN)
+      description: Lưu thông tin nguồn, điều kiện cấp phép (`license_terms`) và phạm vi sử dụng (`usage_scope`) phục vụ truy xuất nguồn gốc (`BR-004`).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalSourceCreate"
+      responses:
+        "201":
+          description: Nguồn dữ liệu đã được tạo.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalSource"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /external-sources/{source_id}:
+    parameters:
+      - $ref: "#/components/parameters/SourceId"
+    get:
+      tags: [ExternalSources]
+      operationId: getExternalSource
+      summary: Xem chi tiết nguồn dữ liệu (ADMIN)
+      description: Trả về thông tin nguồn khai thác và điều khoản sử dụng.
+      responses:
+        "200":
+          description: Chi tiết nguồn dữ liệu.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalSource"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [ExternalSources]
+      operationId: updateExternalSource
+      summary: Cập nhật nguồn dữ liệu (ADMIN)
+      description: "Cập nhật điều kiện cấp phép, phạm vi sử dụng hoặc vô hiệu hóa nguồn (`is_active: false`)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalSourceUpdate"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ExternalSourceUpdate"
+      responses:
+        "200":
+          description: Nguồn dữ liệu đã được cập nhật.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalSource"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  # ============================================================================
+  # v1 — Legal Documents & Document Artifacts
+  # ============================================================================
+  /profiles/{profile_id}/legal-documents:
+    parameters:
+      - $ref: "#/components/parameters/ProfileId"
+    get:
+      tags: [LegalDocuments]
+      operationId: listProfileLegalDocuments
+      summary: Liệt kê văn bản trong một Profile
+      description: |
+        Trả danh sách văn bản thuộc `profile_id` kèm lọc, tìm kiếm tiếng Việt có/không dấu, sắp xếp và sparse fieldsets.
+        - `PUBLIC_READER` chỉ xem được Profile `PUBLIC` và các văn bản đã `PUBLISHED` (Profile `PRIVATE` trả `404`).
+        - `ADMIN` xem được mọi `data_status` trong cả Profile `PUBLIC` và `PRIVATE`.
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Fields"
+        - $ref: "#/components/parameters/DocQuery"
+        - $ref: "#/components/parameters/DocNumber"
+        - $ref: "#/components/parameters/DocType"
+        - $ref: "#/components/parameters/DocIssuer"
+        - $ref: "#/components/parameters/DocDataStatus"
+        - $ref: "#/components/parameters/DocAuthenticityStatus"
+        - $ref: "#/components/parameters/PromulgatedAfter"
+        - $ref: "#/components/parameters/PromulgatedBefore"
+        - $ref: "#/components/parameters/SignedAfter"
+        - $ref: "#/components/parameters/SignedBefore"
+        - $ref: "#/components/parameters/DocSort"
+      responses:
+        "200":
+          description: Danh sách văn bản trong Profile.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalDocumentList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [LegalDocuments]
+      operationId: createLegalDocument
+      summary: Nhập metadata văn bản pháp luật mới vào Profile (ADMIN)
+      description: |
+        Tạo bản ghi `LegalDocument` ở trạng thái khởi tạo `IMPORTED` (hoặc `PUBLISHED` nếu đủ điều kiện và được chỉ định).
+        - Không dùng riêng `document_number` làm khóa duy nhất: kiểm tra trùng theo tổ hợp `(profile_id, document_type, document_number, issuer, promulgation_date)` (trùng ⇒ `409 DUPLICATE_RESOURCE`).
+        - Trả về `ETag: W/"1"` phục vụ kiểm soát xung đột đồng thời khi cập nhật về sau.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LegalDocumentCreate"
+      responses:
+        "201":
+          description: Văn bản đã được tạo.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalDocument"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /legal-documents:
+    get:
+      tags: [LegalDocuments]
+      operationId: listLegalDocuments
+      summary: Tra cứu văn bản pháp luật đa Profile
+      description: |
+        Endpoint tra cứu trung tâm của **Public Legal Repository** (`UC-01`, `FR-001`, `FR-002`, `FR-003`, `FR-005`).
+        - Hỗ trợ tìm kiếm toàn văn tiếng Việt có dấu và không dấu (`q`), tìm chính xác theo số hiệu (`document_number`), lọc theo `profile_id`, `document_type`, `issuer`, khoảng ngày ban hành/ký.
+        - `PUBLIC_READER` chỉ nhận kết quả từ các Profile `PUBLIC` có `data_status = PUBLISHED`.
+        - `ADMIN` có thể lọc trên mọi Profile và mọi `data_status`.
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Fields"
+        - $ref: "#/components/parameters/DocQuery"
+        - name: profile_id
+          in: query
+          description: Giới hạn tìm kiếm trong một Profile cụ thể.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/DocNumber"
+        - $ref: "#/components/parameters/DocType"
+        - $ref: "#/components/parameters/DocIssuer"
+        - $ref: "#/components/parameters/DocDataStatus"
+        - $ref: "#/components/parameters/DocAuthenticityStatus"
+        - $ref: "#/components/parameters/PromulgatedAfter"
+        - $ref: "#/components/parameters/PromulgatedBefore"
+        - $ref: "#/components/parameters/SignedAfter"
+        - $ref: "#/components/parameters/SignedBefore"
+        - $ref: "#/components/parameters/DocSort"
+      responses:
+        "200":
+          description: Kết quả tra cứu văn bản có phân trang.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalDocumentList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /legal-documents/{document_id}:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    get:
+      tags: [LegalDocuments]
+      operationId: getLegalDocument
+      summary: Xem chi tiết metadata và nguồn văn bản
+      description: |
+        Trả về đầy đủ metadata, trạng thái xác thực nguồn (`document_authenticity_status`), trạng thái dữ liệu (`data_status`) và `ETag`.
+        - Hỗ trợ `If-None-Match` trả `304 Not Modified` khi `version` không đổi.
+        - Văn bản thuộc Profile `PRIVATE` hoặc chưa `PUBLISHED` trả `404` đối với `PUBLIC_READER`.
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Fields"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Chi tiết văn bản pháp luật.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalDocument"
+        "304":
+          description: Nội dung không thay đổi so với `If-None-Match`.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [LegalDocuments]
+      operationId: updateLegalDocument
+      summary: Hiệu chỉnh metadata hoặc chuyển trạng thái dữ liệu văn bản (ADMIN)
+      description: |
+        Cập nhật một phần metadata hoặc chuyển `data_status` (trong v1: `IMPORTED -> PUBLISHED -> ARCHIVED`; `v2` sẽ mở rộng thêm bước `PENDING_VERIFICATION -> VERIFIED` của Curator).
+        - Không làm thay đổi nội dung các `DocumentArtifact` gốc đã lưu (`BP-01`, `BR-001`).
+        - Mọi lần hiệu chỉnh đều ghi `before_state` và `after_state` vào `audit_logs` (`BR-020`).
+        - Hỗ trợ kiểm soát xung đột đồng thời qua `If-Match` (lệch phiên bản ⇒ `412`).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LegalDocumentUpdate"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/LegalDocumentUpdate"
+      responses:
+        "200":
+          description: Văn bản đã được cập nhật kèm `ETag` mới.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalDocument"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /legal-documents/{document_id}/artifacts:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      tags: [DocumentArtifacts]
+      operationId: uploadDocumentArtifact
+      summary: Upload tệp nguồn bất biến cho văn bản (ADMIN)
+      description: |
+        Tải lên tệp nguồn gốc (`ORIGINAL_HTML`, `ORIGINAL_PDF`, `ORIGINAL_DOCX`) dưới dạng `multipart/form-data`.
+        - Giới hạn dung lượng tối đa 20 MB (`413 PAYLOAD_TOO_LARGE`), cấm tệp rỗng (`422`).
+        - Xác thực **Magic Bytes** thực tế thay vì tin `Content-Type` của client (sai định dạng ⇒ `415 UNSUPPORTED_MEDIA_TYPE`).
+        - Tính `checksum_sha256` tự động; trùng `(document_id, artifact_type, checksum_sha256)` ⇒ `409 DUPLICATE_RESOURCE`.
+        - Artifact nguồn sau khi lưu là **bất biến** (`BP-01`, `BR-004`).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DocumentArtifactUpload"
+      responses:
+        "201":
+          description: Artifact đã được lưu trữ và lập checksum thành công.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentArtifact"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    get:
+      tags: [DocumentArtifacts]
+      operationId: listDocumentArtifacts
+      summary: Liệt kê các Artifact của một văn bản
+      description: Trả về danh sách các dạng biểu diễn đã lưu của văn bản (`ORIGINAL_HTML`, `ORIGINAL_PDF`, `ORIGINAL_DOCX`, ...) cùng checksum và thông tin nguồn.
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: artifact_type
+          in: query
+          description: Lọc theo loại Artifact.
+          schema:
+            $ref: "#/components/schemas/ArtifactType"
+      responses:
+        "200":
+          description: Danh sách Artifact có phân trang.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentArtifactList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /artifacts/{artifact_id}:
+    parameters:
+      - $ref: "#/components/parameters/ArtifactId"
+    get:
+      tags: [DocumentArtifacts]
+      operationId: getDocumentArtifact
+      summary: Xem metadata của một Artifact
+      description: Trả về thông tin nguồn, loại artifact, kích thước, `checksum_sha256` và trạng thái `verified` (không lộ đường dẫn vật lý `storage_uri`).
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Metadata Artifact.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentArtifact"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /artifacts/{artifact_id}/content:
+    parameters:
+      - $ref: "#/components/parameters/ArtifactId"
+    get:
+      tags: [DocumentArtifacts]
+      operationId: downloadDocumentArtifact
+      summary: Tải hoặc đọc nội dung tệp nguồn Artifact
+      description: |
+        Trả về luồng nhị phân của tệp nguồn gốc (`ORIGINAL_HTML`, `ORIGINAL_PDF`, `ORIGINAL_DOCX`).
+        - Gắn Strong `ETag: "<checksum_sha256>"` (hỗ trợ `If-None-Match` → `304`).
+        - Gắn `Content-Disposition: attachment; filename*=UTF-8''...` để ngăn trình duyệt thực thi script độc hại inline.
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Luồng nội dung tệp nguồn.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Content-Disposition:
+              $ref: "#/components/headers/ContentDisposition"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: Nội dung không thay đổi so với `If-None-Match`.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+# ==============================================================================
+# Reusable Components
+# ==============================================================================
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: Phiên đăng nhập HttpOnly SameSite=Lax do Better Auth cấp cho trình duyệt SPA.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Session token lấy từ response header `set-auth-token` sau khi đăng nhập qua `/api/auth/sign-in/email`.
+
+  headers:
+    ETag:
+      description: Phiên bản đại diện của tài nguyên (`W/"<version>"` cho metadata, `"<sha256>"` cho nội dung file).
+      schema:
+        type: string
+        example: W/"1"
+    Location:
+      description: Đường dẫn tới tài nguyên vừa được tạo mới (`201 Created`).
+      schema:
+        type: string
+        example: /api/v1/legal-documents/6b4d2c9e-1f3a-4b8d-9c2a-7e5f1a2b3c4d
+    Link:
+      description: Liên kết điều hướng trang chuẩn RFC 8288 (`first`, `last`, `prev`, `next`).
+      schema:
+        type: string
+        example: '</api/v1/legal-documents?page=1&page_size=20>; rel="first", </api/v1/legal-documents?page=5&page_size=20>; rel="last"'
+    XRequestId:
+      description: Mã định danh tương quan (correlation ID) dùng để truy vết log trên server.
+      schema:
+        type: string
+        example: 0195c8e2-4f10-7a3b-9c2d-000000000001
+    RetryAfter:
+      description: Số giây cần chờ trước khi gửi lại request sau khi bị giới hạn tần suất (`429`).
+      schema:
+        type: integer
+        minimum: 1
+        example: 60
+    ContentDisposition:
+      description: Quy định tải xuống an toàn theo RFC 6266 & RFC 8187.
+      schema:
+        type: string
+        example: "attachment; filename*=UTF-8''nghi-dinh-168-2024.pdf"
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Số trang (bắt đầu từ 1).
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: Số bản ghi mỗi trang (tối đa 100).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Fields:
+      name: fields
+      in: query
+      description: Danh sách field muốn trả về (sparse fieldset), phân cách bởi dấu phẩy; luôn giữ `id`.
+      schema:
+        type: string
+        maxLength: 500
+        example: id,document_number,title,data_status
+    IfMatch:
+      name: If-Match
+      in: header
+      description: Kiểm soát xung đột đồng thời theo phiên bản `ETag` hiện tại (`W/"1"` hoặc `*`).
+      schema:
+        type: string
+        example: W/"1"
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      description: Trả `304 Not Modified` nếu `ETag` hiện tại khớp.
+      schema:
+        type: string
+        example: W/"1"
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: Khóa UUID chống tạo trùng khi client retry `POST` trong vòng 24 giờ.
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: UUID tài khoản người dùng.
+      schema:
+        type: string
+        format: uuid
+    LogId:
+      name: log_id
+      in: path
+      required: true
+      description: UUID bản ghi audit log.
+      schema:
+        type: string
+        format: uuid
+    ProfileId:
+      name: profile_id
+      in: path
+      required: true
+      description: UUID Profile văn bản.
+      schema:
+        type: string
+        format: uuid
+    SourceId:
+      name: source_id
+      in: path
+      required: true
+      description: UUID nguồn dữ liệu bên ngoài.
+      schema:
+        type: string
+        format: uuid
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      description: UUID văn bản pháp luật.
+      schema:
+        type: string
+        format: uuid
+    ArtifactId:
+      name: artifact_id
+      in: path
+      required: true
+      description: UUID Artifact của văn bản.
+      schema:
+        type: string
+        format: uuid
+    DocQuery:
+      name: q
+      in: query
+      description: Từ khóa tìm kiếm theo tiêu đề, số hiệu và nội dung (hỗ trợ tiếng Việt có/không dấu).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    DocNumber:
+      name: document_number
+      in: query
+      description: Lọc chính xác theo số hiệu văn bản (vd `168/2024/NĐ-CP`).
+      schema:
+        type: string
+        maxLength: 100
+    DocType:
+      name: document_type
+      in: query
+      description: Lọc theo loại văn bản.
+      schema:
+        $ref: "#/components/schemas/DocumentType"
+    DocIssuer:
+      name: issuer
+      in: query
+      description: Lọc theo cơ quan ban hành.
+      schema:
+        type: string
+        maxLength: 200
+    DocDataStatus:
+      name: data_status
+      in: query
+      description: Lọc theo trạng thái quản lý dữ liệu (`PUBLIC_READER` chỉ xem được `PUBLISHED`).
+      schema:
+        $ref: "#/components/schemas/DocumentDataStatus"
+    DocAuthenticityStatus:
+      name: document_authenticity_status
+      in: query
+      description: Lọc theo phân loại nguồn gốc xác thực dữ liệu.
+      schema:
+        $ref: "#/components/schemas/DocumentAuthenticityStatus"
+    PromulgatedAfter:
+      name: promulgated_after
+      in: query
+      description: Ngày ban hành từ mốc này trở về sau (`>=`, định dạng `YYYY-MM-DD`).
+      schema:
+        type: string
+        format: date
+    PromulgatedBefore:
+      name: promulgated_before
+      in: query
+      description: Ngày ban hành từ mốc này trở về trước (`<=`, định dạng `YYYY-MM-DD`).
+      schema:
+        type: string
+        format: date
+    SignedAfter:
+      name: signed_after
+      in: query
+      description: Ngày ký từ mốc này trở về sau (`>=`, định dạng `YYYY-MM-DD`).
+      schema:
+        type: string
+        format: date
+    SignedBefore:
+      name: signed_before
+      in: query
+      description: Ngày ký từ mốc này trở về trước (`<=`, định dạng `YYYY-MM-DD`).
+      schema:
+        type: string
+        format: date
+    DocSort:
+      name: sort
+      in: query
+      description: "Tiêu chí sắp xếp (mặc định `-promulgation_date`). Whitelist: `promulgation_date`, `signing_date`, `publication_date`, `document_number`, `created_at`, `updated_at`."
+      schema:
+        type: string
+        default: -promulgation_date
+        maxLength: 100
+
+  responses:
+    BadRequest:
+      description: Request hỏng cú pháp JSON hoặc tham số query/path không hợp lệ.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://leximpact.example/problems/invalid-query-parameter
+            title: Invalid query parameter
+            status: 400
+            detail: "Không hỗ trợ sort theo 'unknown_col'."
+            instance: /api/v1/legal-documents
+            code: INVALID_QUERY_PARAMETER
+            request_id: 0195c8e2-4f10-7a3b-9c2d-000000000001
+            errors:
+              - field: sort
+                code: NOT_ALLOWED
+                message: "Không hỗ trợ sort theo 'unknown_col'."
+    Unauthorized:
+      description: Thiếu phiên đăng nhập, phiên hết hạn hoặc token không hợp lệ.
+      headers:
+        WWW-Authenticate:
+          description: Challenge chuẩn RFC 6750.
+          schema:
+            type: string
+            example: Bearer realm="leximpact"
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://leximpact.example/problems/unauthenticated
+            title: Authentication required
+            status: 401
+            detail: Cần đăng nhập để truy cập tài nguyên này.
+            instance: /api/v1/users/me
+            code: UNAUTHENTICATED
+            request_id: 0195c8e2-4f10-7a3b-9c2d-000000000002
+    Forbidden:
+      description: Đã xác thực nhưng không đủ vai trò RBAC cho thao tác này.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://leximpact.example/problems/forbidden
+            title: Forbidden
+            status: 403
+            detail: Chỉ System Administrator mới có quyền thực hiện thao tác này.
+            instance: /api/v1/profiles
+            code: FORBIDDEN
+            request_id: 0195c8e2-4f10-7a3b-9c2d-000000000003
+    NotFound:
+      description: Tài nguyên không tồn tại hoặc nằm trong phạm vi `PRIVATE` không có quyền truy cập.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://leximpact.example/problems/resource-not-found
+            title: Resource not found
+            status: 404
+            detail: Không tìm thấy tài nguyên yêu cầu.
+            instance: /api/v1/legal-documents/00000000-0000-0000-0000-000000000000
+            code: RESOURCE_NOT_FOUND
+            request_id: 0195c8e2-4f10-7a3b-9c2d-000000000004
+    Conflict:
+      description: Xung đột dữ liệu nghiệp vụ (trùng khóa, sai chuyển trạng thái, tài nguyên đang sử dụng, trùng Idempotency-Key khác body).
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://leximpact.example/problems/duplicate-resource
+            title: Duplicate resource
+            status: 409
+            detail: Artifact có cùng checksum SHA-256 đã tồn tại cho văn bản này.
+            instance: /api/v1/legal-documents/6b4d2c9e-1f3a-4b8d-9c2a-7e5f1a2b3c4d/artifacts
+            code: DUPLICATE_RESOURCE
+            request_id: 0195c8e2-4f10-7a3b-9c2d-000000000005
+    PreconditionFailed:
+      description: Header `If-Match` không khớp với phiên bản `ETag` hiện tại trên server.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://leximpact.example/problems/precondition-failed
+            title: Precondition failed
+            status: 412
+            detail: Tài nguyên đã bị thay đổi bởi request khác, vui lòng tải lại.
+            instance: /api/v1/legal-documents/6b4d2c9e-1f3a-4b8d-9c2a-7e5f1a2b3c4d
+            code: PRECONDITION_FAILED
+            request_id: 0195c8e2-4f10-7a3b-9c2d-000000000006
+    PayloadTooLarge:
+      description: Tệp upload vượt quá giới hạn dung lượng (20 MB).
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnsupportedMediaType:
+      description: Header `Content-Type` không hợp lệ hoặc Magic Bytes của tệp upload không khớp định dạng cho phép.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnprocessableEntity:
+      description: Dữ liệu JSON hợp lệ cú pháp nhưng vi phạm schema hoặc business rules.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://leximpact.example/problems/validation-error
+            title: Validation failed
+            status: 422
+            detail: Request body không hợp lệ.
+            instance: /api/v1/profiles
+            code: VALIDATION_ERROR
+            request_id: 0195c8e2-4f10-7a3b-9c2d-000000000007
+            errors:
+              - field: slug
+                code: INVALID
+                message: Chỉ chấp nhận chữ thường, số và dấu gạch ngang.
+    TooManyRequests:
+      description: Vượt quá giới hạn tần suất request.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    InternalServerError:
+      description: Lỗi không lường trước phía server (không lộ stack trace / SQL).
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
+  schemas:
+    # --------------------------------------------------------------------------
+    # Common & Error Schemas
+    # --------------------------------------------------------------------------
+    FieldError:
+      type: object
+      description: Chi tiết một lỗi ở cấp trường dữ liệu.
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+          example: document_number
+        code:
+          type: string
+          example: INVALID
+        message:
+          type: string
+          example: Trường bắt buộc không được để trống.
+
+    Problem:
+      type: object
+      description: Chuẩn phản hồi lỗi RFC 9457 (`application/problem+json`).
+      required: [type, title, status, detail, instance, code, request_id]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://leximpact.example/problems/validation-error
+        title:
+          type: string
+          example: Validation failed
+        status:
+          type: integer
+          example: 422
+        detail:
+          type: string
+          example: Request body không hợp lệ.
+        instance:
+          type: string
+          example: /api/v1/profiles
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        request_id:
+          type: string
+          example: 0195c8e2-4f10-7a3b-9c2d-000000000001
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+
+    Pagination:
+      type: object
+      description: Thông tin phân trang offset.
+      required: [page, page_size, total_items, total_pages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          example: 20
+        total_items:
+          type: integer
+          minimum: 0
+          example: 42
+        total_pages:
+          type: integer
+          minimum: 0
+          example: 3
+
+    # --------------------------------------------------------------------------
+    # Enums
+    # --------------------------------------------------------------------------
+    Role:
+      type: string
+      description: Vai trò RBAC cấp hệ thống.
+      enum:
+        - PUBLIC_READER
+        - LEGAL_PROFESSIONAL
+        - CURATOR
+        - ADMIN
+
+    UserStatus:
+      type: string
+      description: Trạng thái hoạt động của tài khoản (tách khỏi trạng thái đăng nhập).
+      enum:
+        - ACTIVE
+        - SUSPENDED
+
+    AuditResult:
+      type: string
+      description: Kết quả thực thi hành động được ghi nhận trong audit log.
+      enum:
+        - SUCCESS
+        - FAILURE
+        - DENIED
+
+    ProfileType:
+      type: string
+      description: Phân loại tập hợp văn bản trong Profile.
+      enum:
+        - NATIONAL_LAW
+        - LEGAL_DOMAIN
+        - ORGANIZATION_POLICY
+
+    ProfileVisibility:
+      type: string
+      description: Chính sách hiển thị của Profile (kiểm soát ở backend).
+      enum:
+        - PUBLIC
+        - PRIVATE
+
+    ProfileStatus:
+      type: string
+      description: Trạng thái quản lý Profile.
+      enum:
+        - ACTIVE
+        - ARCHIVED
+
+    ExternalSourceType:
+      type: string
+      description: Phân loại nguồn dữ liệu bên ngoài.
+      enum:
+        - OFFICIAL_PORTAL
+        - GOVERNMENT_GAZETTE
+        - ORGANIZATION_REPOSITORY
+        - THIRD_PARTY_LICENSED
+        - MANUAL_UPLOAD
+
+    DocumentType:
+      type: string
+      description: Loại văn bản pháp luật hoặc quy định nội bộ.
+      enum:
+        - HIEN_PHAP
+        - LUAT
+        - BO_LUAT
+        - PHAP_LENH
+        - NGHI_QUYET
+        - NGHI_DINH
+        - QUYET_DINH
+        - THONG_TU
+        - ADMINISTRATIVE_ACT
+        - INTERNAL_POLICY
+        - OTHER
+
+    DocumentAuthenticityStatus:
+      type: string
+      description: Phân loại tính xác thực và nguồn gốc dữ liệu (SRS §15.1).
+      enum:
+        - OFFICIAL_VERIFIED
+        - OFFICIAL_NOT_VERIFIED
+        - USER_UPLOADED
+        - USER_GENERATED
+        - AI_GENERATED
+        - SYSTEM_CONSOLIDATED
+
+    DocumentDataStatus:
+      type: string
+      description: Trạng thái vòng đời quản lý dữ liệu (tách khỏi trạng thái hiệu lực pháp lý — BR-005).
+      enum:
+        - IMPORTED
+        - PENDING_VERIFICATION
+        - VERIFIED
+        - PUBLISHED
+        - ARCHIVED
+
+    ArtifactType:
+      type: string
+      description: Loại biểu diễn tệp của văn bản (SRS §9.4). Trong v1 hỗ trợ upload nhóm `ORIGINAL_*`.
+      enum:
+        - ORIGINAL_HTML
+        - ORIGINAL_PDF
+        - ORIGINAL_DOCX
+        - STRUCTURED_JSON
+        - TEXT_EXTRACT
+        - CONSOLIDATED_VIEW
+
+    # --------------------------------------------------------------------------
+    # v0 — User & AuditLog Schemas
+    # --------------------------------------------------------------------------
+    User:
+      type: object
+      description: Biểu diễn công khai của tài khoản người dùng.
+      required: [id, email, display_name, email_verified, user_status, roles, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: 8e2a1f4c-3d5b-4a7e-9b1c-2f4a6d8e0b1a
+        email:
+          type: string
+          format: email
+          example: admin@leximpact.local
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          example: Quản trị viên Hệ thống
+        email_verified:
+          type: boolean
+          example: true
+        user_status:
+          $ref: "#/components/schemas/UserStatus"
+        roles:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Role"
+          example: [ADMIN]
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          example: "2026-11-29T08:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          example: "2026-11-29T08:00:00Z"
+
+    UserList:
+      type: object
+      description: Danh sách tài khoản có phân trang.
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    CurrentUserUpdate:
+      type: object
+      description: Dữ liệu tự cập nhật hồ sơ cá nhân.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          example: Nguyễn Văn An
+
+    AdminUserUpdate:
+      type: object
+      description: Dữ liệu cập nhật vai trò hoặc trạng thái tài khoản bởi Admin.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        user_status:
+          $ref: "#/components/schemas/UserStatus"
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Role"
+
+    AuditLog:
+      type: object
+      description: Bản ghi nhật ký kiểm toán bất biến.
+      required: [id, actor_id, action, target_type, target_id, result, request_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        actor_id:
+          type: ["string", "null"]
+          format: uuid
+          description: UUID người thực hiện (`null` với thao tác hệ thống/ẩn danh).
+        action:
+          type: string
+          example: USER_ROLES_UPDATED
+        target_type:
+          type: string
+          example: USER
+        target_id:
+          type: ["string", "null"]
+          format: uuid
+        result:
+          $ref: "#/components/schemas/AuditResult"
+        before_state:
+          type: ["object", "null"]
+          additionalProperties: true
+        after_state:
+          type: ["object", "null"]
+          additionalProperties: true
+        ip_address:
+          type: ["string", "null"]
+          example: 127.0.0.1
+        user_agent:
+          type: ["string", "null"]
+        request_id:
+          type: string
+          example: 0195c8e2-4f10-7a3b-9c2d-000000000001
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    AuditLogList:
+      type: object
+      description: Danh sách audit log có phân trang.
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLog"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    # --------------------------------------------------------------------------
+    # v1 — Profile & ExternalSource Schemas
+    # --------------------------------------------------------------------------
+    Profile:
+      type: object
+      description: Phạm vi tập hợp văn bản độc lập lớn nhất cấp hệ thống (tương tự Collection / singleton container cho kho công khai hoặc nội bộ).
+      required: [id, name, slug, description, profile_type, visibility, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+          example: Pháp luật Giao thông đường bộ Việt Nam
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 100
+          example: giao-thong-duong-bo-vn
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+          example: Tập hợp luật, nghị định, thông tư về trật tự an toàn giao thông đường bộ.
+        profile_type:
+          $ref: "#/components/schemas/ProfileType"
+        visibility:
+          $ref: "#/components/schemas/ProfileVisibility"
+        status:
+          $ref: "#/components/schemas/ProfileStatus"
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    ProfileCreate:
+      type: object
+      description: Dữ liệu tạo Profile mới.
+      additionalProperties: false
+      required: [name, slug, profile_type]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+          example: Pháp luật Giao thông đường bộ Việt Nam
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 100
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          example: giao-thong-duong-bo-vn
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        profile_type:
+          $ref: "#/components/schemas/ProfileType"
+        visibility:
+          $ref: "#/components/schemas/ProfileVisibility"
+          default: PRIVATE
+
+    ProfileUpdate:
+      type: object
+      description: Dữ liệu cập nhật Profile.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        profile_type:
+          $ref: "#/components/schemas/ProfileType"
+        visibility:
+          $ref: "#/components/schemas/ProfileVisibility"
+        status:
+          $ref: "#/components/schemas/ProfileStatus"
+
+    ProfileList:
+      type: object
+      description: Danh sách Profile có phân trang.
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Profile"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    ExternalSource:
+      type: object
+      description: Nguồn cung cấp dữ liệu văn bản bên ngoài được phép khai thác.
+      required: [id, source_name, source_url, source_type, license_terms, usage_scope, is_active, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        source_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Cơ sở dữ liệu quốc gia về văn bản pháp luật (vbpl.vn)
+        source_url:
+          type: string
+          format: uri
+          maxLength: 500
+          example: https://vbpl.vn
+        source_type:
+          $ref: "#/components/schemas/ExternalSourceType"
+        license_terms:
+          type: ["string", "null"]
+          maxLength: 1000
+        usage_scope:
+          type: ["string", "null"]
+          maxLength: 500
+        is_active:
+          type: boolean
+          example: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    ExternalSourceCreate:
+      type: object
+      description: Dữ liệu khai báo nguồn khai thác mới.
+      additionalProperties: false
+      required: [source_name, source_url, source_type]
+      properties:
+        source_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Cơ sở dữ liệu quốc gia về văn bản pháp luật (vbpl.vn)
+        source_url:
+          type: string
+          format: uri
+          maxLength: 500
+          example: https://vbpl.vn
+        source_type:
+          $ref: "#/components/schemas/ExternalSourceType"
+        license_terms:
+          type: ["string", "null"]
+          maxLength: 1000
+        usage_scope:
+          type: ["string", "null"]
+          maxLength: 500
+
+    ExternalSourceUpdate:
+      type: object
+      description: Dữ liệu cập nhật nguồn khai thác.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        source_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        source_url:
+          type: string
+          format: uri
+          maxLength: 500
+        source_type:
+          $ref: "#/components/schemas/ExternalSourceType"
+        license_terms:
+          type: ["string", "null"]
+          maxLength: 1000
+        usage_scope:
+          type: ["string", "null"]
+          maxLength: 500
+        is_active:
+          type: boolean
+
+    ExternalSourceList:
+      type: object
+      description: Danh sách nguồn dữ liệu có phân trang.
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalSource"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    # --------------------------------------------------------------------------
+    # v1 — LegalDocument & DocumentArtifact Schemas
+    # --------------------------------------------------------------------------
+    LegalDocument:
+      type: object
+      description: Văn bản pháp luật hoặc quy định độc lập trong Public Legal Repository.
+      required:
+        - id
+        - profile_id
+        - document_number
+        - document_type
+        - title
+        - issuer
+        - signing_date
+        - promulgation_date
+        - publication_date
+        - official_source_url
+        - document_authenticity_status
+        - data_status
+        - version
+        - published_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: 6b4d2c9e-1f3a-4b8d-9c2a-7e5f1a2b3c4d
+        profile_id:
+          type: string
+          format: uuid
+        document_number:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: 168/2024/NĐ-CP
+        document_type:
+          $ref: "#/components/schemas/DocumentType"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          example: Quy định xử phạt vi phạm hành chính về trật tự, an toàn giao thông trong lĩnh vực giao thông đường bộ; trừ điểm, phục hồi điểm giấy phép lái xe
+        issuer:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Chính phủ
+        signing_date:
+          type: ["string", "null"]
+          format: date
+          example: "2024-12-26"
+        promulgation_date:
+          type: ["string", "null"]
+          format: date
+          example: "2024-12-26"
+        publication_date:
+          type: ["string", "null"]
+          format: date
+          example: "2024-12-27"
+        official_source_url:
+          type: ["string", "null"]
+          format: uri
+          maxLength: 500
+          example: https://vbpl.vn/TW/Pages/vbpq-toanvan.aspx?ItemID=173698
+        document_authenticity_status:
+          $ref: "#/components/schemas/DocumentAuthenticityStatus"
+        data_status:
+          $ref: "#/components/schemas/DocumentDataStatus"
+        version:
+          type: integer
+          minimum: 1
+          readOnly: true
+          example: 1
+        published_at:
+          type: ["string", "null"]
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    LegalDocumentCreate:
+      type: object
+      description: Dữ liệu tạo mới metadata văn bản pháp luật trong một Profile.
+      additionalProperties: false
+      required: [document_number, document_type, title, issuer]
+      properties:
+        document_number:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: 168/2024/NĐ-CP
+        document_type:
+          $ref: "#/components/schemas/DocumentType"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          example: Quy định xử phạt vi phạm hành chính về trật tự, an toàn giao thông trong lĩnh vực giao thông đường bộ
+        issuer:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Chính phủ
+        signing_date:
+          type: ["string", "null"]
+          format: date
+          example: "2024-12-26"
+        promulgation_date:
+          type: ["string", "null"]
+          format: date
+          example: "2024-12-26"
+        publication_date:
+          type: ["string", "null"]
+          format: date
+          example: "2024-12-27"
+        official_source_url:
+          type: ["string", "null"]
+          format: uri
+          maxLength: 500
+        document_authenticity_status:
+          $ref: "#/components/schemas/DocumentAuthenticityStatus"
+          default: OFFICIAL_NOT_VERIFIED
+        data_status:
+          type: string
+          description: Trạng thái khởi tạo cho phép trong v1 (`IMPORTED` mặc định hoặc `PUBLISHED`).
+          enum: [IMPORTED, PUBLISHED]
+          default: IMPORTED
+        search_text:
+          type: ["string", "null"]
+          description: Toàn văn trích xuất phục vụ lập chỉ mục tìm kiếm trong v1 (tùy chọn).
+          maxLength: 2000000
+
+    LegalDocumentUpdate:
+      type: object
+      description: Dữ liệu hiệu chỉnh metadata hoặc chuyển trạng thái dữ liệu của văn bản.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        document_number:
+          type: string
+          minLength: 1
+          maxLength: 100
+        document_type:
+          $ref: "#/components/schemas/DocumentType"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        issuer:
+          type: string
+          minLength: 1
+          maxLength: 200
+        signing_date:
+          type: ["string", "null"]
+          format: date
+        promulgation_date:
+          type: ["string", "null"]
+          format: date
+        publication_date:
+          type: ["string", "null"]
+          format: date
+        official_source_url:
+          type: ["string", "null"]
+          format: uri
+          maxLength: 500
+        document_authenticity_status:
+          $ref: "#/components/schemas/DocumentAuthenticityStatus"
+        data_status:
+          $ref: "#/components/schemas/DocumentDataStatus"
+        search_text:
+          type: ["string", "null"]
+          maxLength: 2000000
+
+    LegalDocumentList:
+      type: object
+      description: Danh sách văn bản pháp luật có phân trang.
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/LegalDocument"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    DocumentArtifact:
+      type: object
+      description: Metadata của một tệp nguồn bất biến hoặc bản biểu diễn gắn với văn bản.
+      required:
+        - id
+        - document_id
+        - source_id
+        - artifact_type
+        - original_filename
+        - mime_type
+        - size_bytes
+        - checksum_sha256
+        - parser_version
+        - verified
+        - retrieved_at
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        document_id:
+          type: string
+          format: uuid
+          readOnly: true
+        source_id:
+          type: ["string", "null"]
+          format: uuid
+        artifact_type:
+          $ref: "#/components/schemas/ArtifactType"
+        original_filename:
+          type: string
+          maxLength: 255
+          example: nghi-dinh-168-2024.pdf
+        mime_type:
+          type: string
+          example: application/pdf
+        size_bytes:
+          type: integer
+          minimum: 1
+          example: 1048576
+        checksum_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          example: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        parser_version:
+          type: ["string", "null"]
+          description: Phiên bản parser (`null` đối với artifact gốc `ORIGINAL_*`).
+          example: null
+        verified:
+          type: boolean
+          example: false
+        retrieved_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    DocumentArtifactUpload:
+      type: object
+      description: Form `multipart/form-data` để upload tệp nguồn gốc (`ORIGINAL_HTML`, `ORIGINAL_PDF`, `ORIGINAL_DOCX`).
+      required: [file, artifact_type]
+      properties:
+        file:
+          type: string
+          format: binary
+          description: Tệp nguồn (HTML/PDF/DOCX, tối đa 20 MB, được xác thực bằng magic bytes).
+        artifact_type:
+          type: string
+          enum: [ORIGINAL_HTML, ORIGINAL_PDF, ORIGINAL_DOCX]
+          description: Loại tệp gốc tương ứng với nội dung file.
+        source_id:
+          type: string
+          format: uuid
+          description: UUID nguồn dữ liệu bên ngoài (tùy chọn).
+        retrieved_at:
+          type: string
+          format: date-time
+          description: Thời điểm thu thập tệp từ nguồn gốc (ISO 8601 UTC, tùy chọn).
+        verified:
+          type: boolean
+          default: false
+          description: Đánh dấu đã đối chiếu sơ bộ nguồn gốc (chỉ `ADMIN`).
+
+    DocumentArtifactList:
+      type: object
+      description: Danh sách Artifact của văn bản có phân trang.
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentArtifact"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
