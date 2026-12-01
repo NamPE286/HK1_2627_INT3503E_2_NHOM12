@@ -23,6 +23,7 @@ tags:
     - name: Library
       description: Legal corpus documents, draft versions, .txt/.docx import, and structure parsing
     - name: Internal
+      x-internal: true
       description: Internal service-to-service endpoints (never exposed by gateway)
 
 paths:
@@ -319,6 +320,7 @@ paths:
                     $ref: "../common.yaml#/components/responses/InternalServerError"
 
     /internal/v1/workspaces/{workspaceId}/corpus:
+        x-internal: true
         parameters:
             - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
             - name: workspaceId
@@ -352,6 +354,7 @@ paths:
                     $ref: "../common.yaml#/components/responses/InternalServerError"
 
     /internal/v1/documents/{documentId}/snapshot:
+        x-internal: true
         parameters:
             - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
             - name: documentId

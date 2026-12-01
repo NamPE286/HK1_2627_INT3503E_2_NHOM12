@@ -1,16 +1,13 @@
 asyncapi: 3.0.0
 info:
-    title: LexIDE SOA Linter — Event-Driven Contract
+    title: LexIDE SOA Linter — Event-Driven Contract (Week 13 Core)
     version: 1.0.0
     description: |
-        Asynchronous event architecture over Cloudflare Queues (logical event domain `lexide.events`,
-        running locally via `wrangler dev` multi-worker Miniflare simulation and deployable to Cloudflare Workers).
+        Asynchronous event architecture over Cloudflare Queues for Week-13 core services.
         Every event uses a uniform UUIDv7 envelope (`event_id`, `event_type`, `event_version`,
         `occurred_at`, `correlation_id`, `workspace_id`, `producer`, `data`).
-        Producers persist events atomically in their own Cloudflare D1 transactional outbox table
-        (`outbox_events`) and relay them to Cloudflare Queues with at-least-once delivery.
-        Consumers deduplicate by `event_id` in an inbox table (`inbox_events`) or Cloudflare KV deduplication store and
-        bind dedicated queues with explicit dead-letter queues (`<queue>-dlq`).
+        Producers persist events atomically in Cloudflare D1 (`outbox_events`) and relay them to
+        Cloudflare Queues.
     contact:
         name: LexIDE SOA Linter Team
         email: team@lexide-soa.local
@@ -22,293 +19,71 @@ servers:
     cloudflareQueues:
         host: queues.cloudflare.com
         protocol: https
-        description: Cloudflare Queues runtime (simulated locally via `wrangler dev` multi-worker session with dedicated DLQs).
+        description: Cloudflare Queues runtime with dedicated DLQs.
 
 channels:
     workspaceCreated:
         address: workspace.created
         description: Emitted by `identity-service` when a workspace is created.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
         messages:
             WorkspaceCreatedEvent:
                 $ref: "#/components/messages/WorkspaceCreatedEvent"
-
     workspaceDeleted:
         address: workspace.deleted
-        description: Emitted by `identity-service` when a workspace is marked for deletion so downstream services purge caches and artifacts.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
+        description: Emitted by `identity-service` when a workspace is deleted.
         messages:
             WorkspaceDeletedEvent:
                 $ref: "#/components/messages/WorkspaceDeletedEvent"
-
     documentCreated:
         address: document.created
-        description: Emitted by `library-service` via transactional outbox when a corpus document or draft is created.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
+        description: Emitted by `library-service` when a document is created.
         messages:
             DocumentCreatedEvent:
                 $ref: "#/components/messages/DocumentCreatedEvent"
-
     documentUpdated:
         address: document.updated
-        description: Emitted by `library-service` via transactional outbox when a new document version is saved.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
+        description: Emitted by `library-service` when a document version is updated.
         messages:
             DocumentUpdatedEvent:
                 $ref: "#/components/messages/DocumentUpdatedEvent"
-
     documentDeleted:
         address: document.deleted
-        description: Emitted by `library-service` via transactional outbox when a document is deleted from a workspace.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
+        description: Emitted by `library-service` when a document is deleted.
         messages:
             DocumentDeletedEvent:
                 $ref: "#/components/messages/DocumentDeletedEvent"
-
-    analysisRequested:
-        address: analysis.requested
-        description: Emitted by `analysis-orchestrator` via outbox immediately after Tier 0 static lint finishes, triggering asynchronous AI Tier 1 + Tier 2 analysis.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
-        messages:
-            AnalysisRequestedEvent:
-                $ref: "#/components/messages/AnalysisRequestedEvent"
-
-    aiFindingsProposed:
-        address: ai.findings_proposed
-        description: Emitted by `ai-inference-service` after Tier 1 filtering, Tier 2 extraction, verbatim grounding, and workspace grounding succeed.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
-        messages:
-            AiFindingsProposedEvent:
-                $ref: "#/components/messages/AiFindingsProposedEvent"
-
-    aiUnavailable:
-        address: ai.unavailable
-        description: Emitted by `ai-inference-service` when the circuit breaker is OPEN, workspace quota is exhausted, or external Gemini calls fail after retries.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
-        messages:
-            AiUnavailableEvent:
-                $ref: "#/components/messages/AiUnavailableEvent"
-
-    analysisVerified:
-        address: analysis.verified
-        description: Emitted by `rule-engine-service` after deterministically verifying AI-proposed partitions and findings (`constraint-verifier.ts`), attaching `PROVED | REFUTED | UNVERIFIABLE` verdicts and counterexamples.
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
-        messages:
-            AnalysisVerifiedEvent:
-                $ref: "#/components/messages/AnalysisVerifiedEvent"
-
-    analysisCompleted:
-        address: analysis.completed
-        description: Emitted by `analysis-orchestrator` once a lint run reaches a terminal state (`COMPLETED`, `DEGRADED`, or `FAILED`).
-        bindings:
-            amqp:
-                is: routingKey
-                exchange:
-                    name: lexide.events
-                    type: topic
-                    durable: true
-        messages:
-            AnalysisCompletedEvent:
-                $ref: "#/components/messages/AnalysisCompletedEvent"
 
 operations:
     identityPublishWorkspaceCreated:
         action: send
         channel:
             $ref: "#/channels/workspaceCreated"
-        summary: identity-service publishes workspace.created via outbox
         messages:
             - $ref: "#/channels/workspaceCreated/messages/WorkspaceCreatedEvent"
-
     identityPublishWorkspaceDeleted:
         action: send
         channel:
             $ref: "#/channels/workspaceDeleted"
-        summary: identity-service publishes workspace.deleted via outbox
         messages:
             - $ref: "#/channels/workspaceDeleted/messages/WorkspaceDeletedEvent"
-
-    ruleEngineConsumeWorkspaceDeleted:
-        action: receive
-        channel:
-            $ref: "#/channels/workspaceDeleted"
-        summary: "rule-engine-service evicts workspace corpus cache in Redis (queue: rule-engine.workspace-events, dlq: rule-engine.workspace-events.dlq)"
-        messages:
-            - $ref: "#/channels/workspaceDeleted/messages/WorkspaceDeletedEvent"
-
     libraryPublishDocumentCreated:
         action: send
         channel:
             $ref: "#/channels/documentCreated"
-        summary: library-service publishes document.created via outbox
         messages:
             - $ref: "#/channels/documentCreated/messages/DocumentCreatedEvent"
-
     libraryPublishDocumentUpdated:
         action: send
         channel:
             $ref: "#/channels/documentUpdated"
-        summary: library-service publishes document.updated via outbox
         messages:
             - $ref: "#/channels/documentUpdated/messages/DocumentUpdatedEvent"
-
     libraryPublishDocumentDeleted:
         action: send
         channel:
             $ref: "#/channels/documentDeleted"
-        summary: library-service publishes document.deleted via outbox
         messages:
             - $ref: "#/channels/documentDeleted/messages/DocumentDeletedEvent"
-
-    ruleEngineConsumeDocumentCreated:
-        action: receive
-        channel:
-            $ref: "#/channels/documentCreated"
-        summary: "rule-engine-service refreshes workspace corpus cache in Redis (queue: rule-engine.document-events, dlq: rule-engine.document-events.dlq)"
-        messages:
-            - $ref: "#/channels/documentCreated/messages/DocumentCreatedEvent"
-
-    ruleEngineConsumeDocumentUpdated:
-        action: receive
-        channel:
-            $ref: "#/channels/documentUpdated"
-        summary: "rule-engine-service updates workspace corpus cache in Redis (queue: rule-engine.document-events, dlq: rule-engine.document-events.dlq)"
-        messages:
-            - $ref: "#/channels/documentUpdated/messages/DocumentUpdatedEvent"
-
-    ruleEngineConsumeDocumentDeleted:
-        action: receive
-        channel:
-            $ref: "#/channels/documentDeleted"
-        summary: "rule-engine-service removes deleted document from workspace corpus cache in Redis (queue: rule-engine.document-events, dlq: rule-engine.document-events.dlq)"
-        messages:
-            - $ref: "#/channels/documentDeleted/messages/DocumentDeletedEvent"
-
-    orchestratorPublishAnalysisRequested:
-        action: send
-        channel:
-            $ref: "#/channels/analysisRequested"
-        summary: analysis-orchestrator publishes analysis.requested via outbox after Tier 0 completes
-        messages:
-            - $ref: "#/channels/analysisRequested/messages/AnalysisRequestedEvent"
-
-    aiInferenceConsumeAnalysisRequested:
-        action: receive
-        channel:
-            $ref: "#/channels/analysisRequested"
-        summary: "ai-inference-service runs Tier 1 + Tier 2 pipeline with quota, cache, and circuit breaker (queue: ai-inference.analysis-requested, dlq: ai-inference.analysis-requested.dlq)"
-        messages:
-            - $ref: "#/channels/analysisRequested/messages/AnalysisRequestedEvent"
-
-    aiInferencePublishFindingsProposed:
-        action: send
-        channel:
-            $ref: "#/channels/aiFindingsProposed"
-        summary: ai-inference-service publishes ai.findings_proposed via outbox
-        messages:
-            - $ref: "#/channels/aiFindingsProposed/messages/AiFindingsProposedEvent"
-
-    aiInferencePublishUnavailable:
-        action: send
-        channel:
-            $ref: "#/channels/aiUnavailable"
-        summary: ai-inference-service publishes ai.unavailable when circuit is open, quota exceeded, or provider errors
-        messages:
-            - $ref: "#/channels/aiUnavailable/messages/AiUnavailableEvent"
-
-    ruleEngineConsumeAiFindingsProposed:
-        action: receive
-        channel:
-            $ref: "#/channels/aiFindingsProposed"
-        summary: "rule-engine-service runs deterministic constraint verifier on proposed findings (queue: rule-engine.ai-findings, dlq: rule-engine.ai-findings.dlq)"
-        messages:
-            - $ref: "#/channels/aiFindingsProposed/messages/AiFindingsProposedEvent"
-
-    ruleEnginePublishAnalysisVerified:
-        action: send
-        channel:
-            $ref: "#/channels/analysisVerified"
-        summary: rule-engine-service publishes analysis.verified with verdicts and counterexamples
-        messages:
-            - $ref: "#/channels/analysisVerified/messages/AnalysisVerifiedEvent"
-
-    orchestratorConsumeAnalysisVerified:
-        action: receive
-        channel:
-            $ref: "#/channels/analysisVerified"
-        summary: "analysis-orchestrator merges, deduplicates semantically, scores, stores, and pushes SSE (queue: analysis-orchestrator.results, dlq: analysis-orchestrator.results.dlq)"
-        messages:
-            - $ref: "#/channels/analysisVerified/messages/AnalysisVerifiedEvent"
-
-    orchestratorConsumeAiUnavailable:
-        action: receive
-        channel:
-            $ref: "#/channels/aiUnavailable"
-        summary: "analysis-orchestrator transitions run to DEGRADED preserving Tier 0 results and pushes SSE (queue: analysis-orchestrator.results, dlq: analysis-orchestrator.results.dlq)"
-        messages:
-            - $ref: "#/channels/aiUnavailable/messages/AiUnavailableEvent"
-
-    orchestratorPublishAnalysisCompleted:
-        action: send
-        channel:
-            $ref: "#/channels/analysisCompleted"
-        summary: analysis-orchestrator publishes analysis.completed via outbox when a run finishes
-        messages:
-            - $ref: "#/channels/analysisCompleted/messages/AnalysisCompletedEvent"
 
 components:
     schemas:
@@ -326,7 +101,8 @@ components:
             properties:
                 event_id:
                     type: string
-                    description: Globally unique UUIDv7 event identifier used for consumer inbox deduplication.
+                    format: uuid
+                    description: UUIDv7 event identifier used for consumer inbox deduplication.
                 event_type:
                     type: string
                 event_version:
@@ -337,6 +113,7 @@ components:
                     format: date-time
                 correlation_id:
                     type: string
+                    format: uuid
                 workspace_id:
                     type: string
                     format: uuid
@@ -345,9 +122,6 @@ components:
                     enum:
                         - identity-service
                         - library-service
-                        - rule-engine-service
-                        - ai-inference-service
-                        - analysis-orchestrator
 
         WorkspaceEventData:
             type: object
@@ -360,7 +134,7 @@ components:
                     format: uuid
                 name:
                     type: string
-                owner_user_id:
+                owner_id:
                     type: string
                     format: uuid
 
@@ -368,236 +142,26 @@ components:
             type: object
             required:
                 - document_id
-                - workspace_id
-                - kind
                 - version
+                - kind
+                - title
+                - content_hash
             properties:
                 document_id:
                     type: string
                     format: uuid
-                workspace_id:
-                    type: string
-                    format: uuid
-                title:
-                    type: string
+                version:
+                    type: integer
+                    minimum: 1
                 kind:
                     type: string
                     enum:
                         - CORPUS
                         - DRAFT
-                doc_number:
-                    type:
-                        - string
-                        - "null"
-                doc_type:
-                    type:
-                        - string
-                        - "null"
-                version:
-                    type: integer
-                    minimum: 1
-                content:
-                    type: string
-                content_hash:
-                    type: string
-
-        AnalysisRequestedData:
-            type: object
-            required:
-                - run_id
-                - document_id
-                - version
-                - content
-                - content_hash
-            properties:
-                run_id:
-                    type: string
-                    format: uuid
-                document_id:
-                    type: string
-                version:
-                    type: integer
-                    minimum: 1
                 title:
-                    type:
-                        - string
-                        - "null"
-                content:
                     type: string
                 content_hash:
                     type: string
-                workspace_doc_titles:
-                    type: array
-                    items:
-                        type: string
-
-        AiFindingsProposedData:
-            type: object
-            required:
-                - run_id
-                - document_id
-                - version
-                - content
-                - model
-                - prompt_version
-                - partitions
-                - findings
-                - groups_total
-                - groups_cached
-                - groups_filtered_clean
-                - groups_analyzed
-                - input_tokens
-                - output_tokens
-                - duration_ms
-            properties:
-                run_id:
-                    type: string
-                    format: uuid
-                document_id:
-                    type: string
-                version:
-                    type: integer
-                    minimum: 1
-                content:
-                    type: string
-                model:
-                    type: string
-                prompt_version:
-                    type: string
-                partitions:
-                    type: array
-                    items:
-                        type: object
-                findings:
-                    type: array
-                    items:
-                        type: object
-                groups_total:
-                    type: integer
-                    minimum: 0
-                groups_cached:
-                    type: integer
-                    minimum: 0
-                groups_filtered_clean:
-                    type: integer
-                    minimum: 0
-                groups_analyzed:
-                    type: integer
-                    minimum: 0
-                input_tokens:
-                    type: integer
-                    minimum: 0
-                output_tokens:
-                    type: integer
-                    minimum: 0
-                duration_ms:
-                    type: number
-                    minimum: 0
-
-        AiUnavailableData:
-            type: object
-            required:
-                - run_id
-                - reason_code
-                - message
-                - circuit_state
-            properties:
-                run_id:
-                    type: string
-                    format: uuid
-                reason_code:
-                    type: string
-                    enum:
-                        - CIRCUIT_OPEN
-                        - QUOTA_EXCEEDED
-                        - PROVIDER_TIMEOUT
-                        - PROVIDER_ERROR
-                        - MISSING_API_KEY
-                message:
-                    type: string
-                circuit_state:
-                    type: string
-                    enum:
-                        - CLOSED
-                        - OPEN
-                        - HALF_OPEN
-                retry_after_seconds:
-                    type:
-                        - integer
-                        - "null"
-
-        AnalysisVerifiedData:
-            type: object
-            required:
-                - run_id
-                - verified_diagnostics
-                - proved_count
-                - refuted_count
-                - unverifiable_count
-                - ai_duration_ms
-                - verify_duration_ms
-            properties:
-                run_id:
-                    type: string
-                    format: uuid
-                verified_diagnostics:
-                    type: array
-                    items:
-                        type: object
-                proved_count:
-                    type: integer
-                    minimum: 0
-                refuted_count:
-                    type: integer
-                    minimum: 0
-                unverifiable_count:
-                    type: integer
-                    minimum: 0
-                ai_duration_ms:
-                    type: number
-                    minimum: 0
-                verify_duration_ms:
-                    type: number
-                    minimum: 0
-
-        AnalysisCompletedData:
-            type: object
-            required:
-                - run_id
-                - document_id
-                - version
-                - status
-                - ai_status
-                - overall_score
-                - diagnostic_count
-            properties:
-                run_id:
-                    type: string
-                    format: uuid
-                document_id:
-                    type: string
-                version:
-                    type: integer
-                    minimum: 1
-                status:
-                    type: string
-                    enum:
-                        - COMPLETED
-                        - DEGRADED
-                        - FAILED
-                ai_status:
-                    type: string
-                    enum:
-                        - COMPLETED
-                        - UNAVAILABLE
-                        - SKIPPED
-                overall_score:
-                    type: integer
-                    minimum: 0
-                    maximum: 100
-                diagnostic_count:
-                    type: integer
-                    minimum: 0
 
     messages:
         WorkspaceCreatedEvent:
@@ -610,7 +174,6 @@ components:
                       properties:
                           data:
                               $ref: "#/components/schemas/WorkspaceEventData"
-
         WorkspaceDeletedEvent:
             name: WorkspaceDeletedEvent
             contentType: application/json
@@ -621,7 +184,6 @@ components:
                       properties:
                           data:
                               $ref: "#/components/schemas/WorkspaceEventData"
-
         DocumentCreatedEvent:
             name: DocumentCreatedEvent
             contentType: application/json
@@ -632,7 +194,6 @@ components:
                       properties:
                           data:
                               $ref: "#/components/schemas/DocumentEventData"
-
         DocumentUpdatedEvent:
             name: DocumentUpdatedEvent
             contentType: application/json
@@ -643,7 +204,6 @@ components:
                       properties:
                           data:
                               $ref: "#/components/schemas/DocumentEventData"
-
         DocumentDeletedEvent:
             name: DocumentDeletedEvent
             contentType: application/json
@@ -654,58 +214,3 @@ components:
                       properties:
                           data:
                               $ref: "#/components/schemas/DocumentEventData"
-
-        AnalysisRequestedEvent:
-            name: AnalysisRequestedEvent
-            contentType: application/json
-            payload:
-                allOf:
-                    - $ref: "#/components/schemas/EventEnvelopeBase"
-                    - type: object
-                      properties:
-                          data:
-                              $ref: "#/components/schemas/AnalysisRequestedData"
-
-        AiFindingsProposedEvent:
-            name: AiFindingsProposedEvent
-            contentType: application/json
-            payload:
-                allOf:
-                    - $ref: "#/components/schemas/EventEnvelopeBase"
-                    - type: object
-                      properties:
-                          data:
-                              $ref: "#/components/schemas/AiFindingsProposedData"
-
-        AiUnavailableEvent:
-            name: AiUnavailableEvent
-            contentType: application/json
-            payload:
-                allOf:
-                    - $ref: "#/components/schemas/EventEnvelopeBase"
-                    - type: object
-                      properties:
-                          data:
-                              $ref: "#/components/schemas/AiUnavailableData"
-
-        AnalysisVerifiedEvent:
-            name: AnalysisVerifiedEvent
-            contentType: application/json
-            payload:
-                allOf:
-                    - $ref: "#/components/schemas/EventEnvelopeBase"
-                    - type: object
-                      properties:
-                          data:
-                              $ref: "#/components/schemas/AnalysisVerifiedData"
-
-        AnalysisCompletedEvent:
-            name: AnalysisCompletedEvent
-            contentType: application/json
-            payload:
-                allOf:
-                    - $ref: "#/components/schemas/EventEnvelopeBase"
-                    - type: object
-                      properties:
-                          data:
-                              $ref: "#/components/schemas/AnalysisCompletedData"

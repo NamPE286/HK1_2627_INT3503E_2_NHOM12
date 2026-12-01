@@ -1,9 +1,6 @@
 extends:
     - recommended
 
-plugins:
-    - ./gateway-plugin.js
-
 rules:
     no-server-example.com: off
     operation-4xx-response: error
@@ -13,4 +10,3 @@ rules:
 
 decorators:
     remove-x-internal: on
-    gateway/normalize-gateway-root: on

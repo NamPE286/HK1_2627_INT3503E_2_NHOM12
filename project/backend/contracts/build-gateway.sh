@@ -17,6 +17,7 @@ npx --yes @redocly/cli join \
 npx --yes @redocly/cli bundle \
     "$TMP_JOIN" \
     --config redocly.yaml \
+    --overlay gateway-overlay.yaml \
     --remove-unused-components \
     -o openapi/gateway.yaml
 

@@ -41,9 +41,6 @@ tags:
     x-displayName: Library
 paths:
   /healthz:
-    servers:
-      - url: http://localhost:8080
-        description: Local Wrangler Multi-Worker API Gateway
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     get:
@@ -69,9 +66,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
   /ready:
-    servers:
-      - url: http://localhost:8080
-        description: Local Wrangler Multi-Worker API Gateway
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     get:
@@ -97,9 +91,6 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /metrics:
-    servers:
-      - url: http://localhost:8080
-        description: Local Wrangler Multi-Worker API Gateway
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     get:
@@ -140,9 +131,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
   /.well-known/jwks.json:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     get:
@@ -195,9 +183,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
   /api/v1/auth/register:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     post:
@@ -237,9 +222,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
   /api/v1/auth/login:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     post:
@@ -275,9 +257,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
   /api/v1/auth/refresh:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     post:
@@ -313,9 +292,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
   /api/v1/auth/logout:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     post:
@@ -347,9 +323,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
   /api/v1/auth/me:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     get:
@@ -378,9 +351,6 @@ paths:
       security:
         - BearerAuth: []
   /api/v1/workspaces:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
     get:
@@ -461,9 +431,6 @@ paths:
       security:
         - BearerAuth: []
   /api/v1/workspaces/{workspaceId}:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
       - name: workspaceId
@@ -531,9 +498,6 @@ paths:
       security:
         - BearerAuth: []
   /api/v1/workspaces/{workspaceId}/members/{userId}:
-    servers:
-      - url: http://localhost:8081
-        description: Identity Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
       - name: workspaceId
@@ -593,9 +557,6 @@ paths:
       security:
         - BearerAuth: []
   /api/v1/documents:
-    servers:
-      - url: http://localhost:8082
-        description: Library Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
       - $ref: '#/components/parameters/WorkspaceHeader'
@@ -683,9 +644,6 @@ paths:
       security:
         - BearerAuth: []
   /api/v1/documents/import:
-    servers:
-      - url: http://localhost:8082
-        description: Library Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
       - $ref: '#/components/parameters/WorkspaceHeader'
@@ -753,9 +711,6 @@ paths:
       security:
         - BearerAuth: []
   /api/v1/documents/{documentId}:
-    servers:
-      - url: http://localhost:8082
-        description: Library Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
       - $ref: '#/components/parameters/WorkspaceHeader'
@@ -858,9 +813,6 @@ paths:
       security:
         - BearerAuth: []
   /api/v1/documents/{documentId}/versions:
-    servers:
-      - url: http://localhost:8082
-        description: Library Service
     parameters:
       - $ref: '#/components/parameters/CorrelationIdHeader'
       - $ref: '#/components/parameters/WorkspaceHeader'
@@ -909,31 +861,30 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Stateless RS256 JWT access token issued by `identity-service` and verified at `gateway` via cached JWKS (`/.well-known/jwks.json`).
+      description: RS256-signed access token issued by `identity-service` and verified at `gateway` via JWKS.
   parameters:
     CorrelationIdHeader:
       name: X-Correlation-Id
       in: header
       required: false
-      description: Optional trace correlation ID propagated end-to-end; generated by gateway when absent.
+      description: Optional client-supplied correlation ID (UUID). Generated by the gateway if omitted.
       schema:
         type: string
-        minLength: 8
-        maxLength: 128
+        format: uuid
     IdempotencyKeyHeader:
       name: Idempotency-Key
       in: header
       required: false
-      description: Client-supplied idempotency key (24h TTL). Reusing with identical payload returns the original response; reusing with a different payload returns 409 Conflict.
+      description: Client-supplied idempotency key for safe retries on POST operations.
       schema:
         type: string
-        minLength: 8
+        minLength: 1
         maxLength: 128
     LimitParam:
       name: limit
       in: query
       required: false
-      description: Maximum items per page (1-100).
+      description: Maximum number of items to return per page.
       schema:
         type: integer
         minimum: 1
@@ -943,40 +894,42 @@ components:
       name: cursor
       in: query
       required: false
-      description: Opaque cursor token returned by the previous page.
+      description: Opaque keyset pagination cursor returned by the previous page.
       schema:
         type: string
     WorkspaceHeader:
       name: X-Workspace-Id
       in: header
       required: true
-      description: Target workspace UUID for tenant isolation.
+      description: Target workspace UUID. The gateway verifies membership via `identity-service`.
       schema:
         type: string
         format: uuid
   headers:
     CorrelationId:
-      description: Distributed trace identifier propagated across gateway, services, logs, ProblemDetails, SSE, and RabbitMQ events.
+      description: Request correlation identifier propagated across all HTTP calls and Cloudflare Queue events.
+      required: true
       schema:
         type: string
-        minLength: 8
-        maxLength: 128
+        format: uuid
     RetryAfter:
-      description: Recommended retry wait duration in seconds.
+      description: Seconds to wait before retrying after rate-limit (429) or transient unavailability (503).
+      required: false
       schema:
         type: integer
         minimum: 1
     Location:
-      description: Canonical URI of the created resource.
+      description: Canonical URI of the newly created resource.
+      required: false
       schema:
         type: string
+        format: uri-reference
   schemas:
     HealthStatus:
       type: object
       required:
         - status
         - service
-        - version
       properties:
         status:
           type: string
@@ -988,7 +941,7 @@ components:
           type: string
     ProblemDetails:
       type: object
-      description: RFC 9457 Problem Details error payload.
+      description: RFC 9457 Problem Details for HTTP APIs.
       required:
         - type
         - title
@@ -999,7 +952,7 @@ components:
       properties:
         type:
           type: string
-          format: uri
+          format: uri-reference
         title:
           type: string
         status:
@@ -1010,8 +963,10 @@ components:
           type: string
         instance:
           type: string
+          format: uri-reference
         correlation_id:
           type: string
+          format: uuid
         errors:
           type: array
           items:
@@ -1035,6 +990,7 @@ components:
           type: string
           enum:
             - ready
+            - degraded
         service:
           type: string
         checks:
@@ -1194,13 +1150,12 @@ components:
         limit:
           type: integer
           minimum: 1
-          maximum: 100
-        has_more:
-          type: boolean
         next_cursor:
           type:
             - string
             - 'null'
+        has_more:
+          type: boolean
     DocumentKind:
       type: string
       enum:
@@ -1454,8 +1409,10 @@ components:
           $ref: '#/components/schemas/PaginationMeta'
   responses:
     TooManyRequests:
-      description: Rate limit or workspace AI quota exceeded.
+      description: Gateway rate limit exceeded (RFC 9457).
       headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
       content:
@@ -1463,14 +1420,19 @@ components:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     InternalServerError:
-      description: Unexpected internal error (stack trace never exposed).
+      description: Unexpected internal service error (RFC 9457).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     ServiceUnavailable:
-      description: Required downstream dependency unavailable or circuit breaker OPEN.
+      description: Downstream service temporarily unavailable (RFC 9457).
       headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
       content:
@@ -1478,37 +1440,55 @@ components:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     BadRequest:
-      description: Invalid syntax, query parameter, or request body validation error.
+      description: Malformed request or validation failure (RFC 9457).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     Conflict:
-      description: Resource uniqueness conflict or Idempotency-Key payload mismatch.
+      description: Resource conflict or Idempotency-Key reuse with mismatched payload (RFC 9457).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     Unauthorized:
-      description: Missing, invalid, expired, or revoked authentication credentials.
+      description: Missing, invalid, or expired Bearer token (RFC 9457).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     UnprocessableEntity:
-      description: Semantic validation failure.
+      description: Semantic validation or document parsing failure (RFC 9457).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     Forbidden:
-      description: Authenticated caller lacks required workspace membership or role.
+      description: Authenticated caller lacks permission for the target workspace or resource (RFC 9457).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     NotFound:
-      description: Resource not found in the target workspace.
+      description: Requested resource was not found (RFC 9457).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
       content:
         application/problem+json:
           schema:

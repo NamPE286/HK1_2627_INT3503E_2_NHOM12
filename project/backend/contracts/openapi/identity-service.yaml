@@ -23,6 +23,7 @@ tags:
     - name: Workspaces
       description: Isolated legislative workspaces and membership management
     - name: Internal
+      x-internal: true
       description: Internal service-to-service endpoints (never exposed by gateway)
 
 paths:
@@ -449,7 +450,7 @@ paths:
                 "500":
                     $ref: "../common.yaml#/components/responses/InternalServerError"
 
-    /internal/v1/workspaces/{workspaceId}/access:
+    /internal/v1/workspaces/{workspaceId}/authorize:
         x-internal: true
         parameters:
             - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
