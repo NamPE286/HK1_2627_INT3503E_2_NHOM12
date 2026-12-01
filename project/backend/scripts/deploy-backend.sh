@@ -2,11 +2,16 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONFIG_FILE="$ROOT_DIR/wrangler.jsonc"
 
-echo "Deploying LexIDE SOA Week-13 Workers (3 backend Workers)..."
+if grep -q "00000000-0000-0000-0000-000000000000" "$CONFIG_FILE"; then
+    echo "Error: database_id in $CONFIG_FILE is still the placeholder UUID." >&2
+    echo "Run once:" >&2
+    echo "  npx wrangler d1 create lexide-backend-db" >&2
+    echo "Then replace 00000000-0000-0000-0000-000000000000 in $CONFIG_FILE with the returned database_id." >&2
+    exit 1
+fi
 
-npx wrangler deploy --config "$ROOT_DIR/services/identity-service/wrangler.jsonc"
-npx wrangler deploy --config "$ROOT_DIR/services/library-service/wrangler.jsonc"
-npx wrangler deploy --config "$ROOT_DIR/services/gateway/wrangler.jsonc"
-
-echo "All 3 Week-13 backend Workers deployed successfully."
+echo "Deploying single backend Worker (lexide-backend)..."
+npx wrangler deploy --config "$CONFIG_FILE"
+echo "lexide-backend deployed successfully."

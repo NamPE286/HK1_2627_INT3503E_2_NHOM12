@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 
 export function createTestD1(migrationSql: string): D1Database {
     const db = new Database(":memory:");
+    db.exec("PRAGMA foreign_keys = ON;");
     db.exec(migrationSql);
 
     const makeStmt = (sql: string, params: unknown[] = []): D1PreparedStatement => ({
@@ -73,11 +74,4 @@ export function createMemoryKv(): KVNamespace {
             return { value: null, metadata: null, cacheStatus: null };
         },
     } as unknown as KVNamespace;
-}
-
-export function createNoopQueue(): Queue {
-    return {
-        async send() {},
-        async sendBatch() {},
-    } as unknown as Queue;
 }

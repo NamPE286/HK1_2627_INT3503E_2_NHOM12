@@ -4,10 +4,8 @@ import { describe, expect, test } from "bun:test";
 import yaml from "js-yaml";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createGatewayApp } from "../services/gateway/src/index";
-import { createIdentityApp } from "../services/identity-service/src/index";
-import { createLibraryApp } from "../services/library-service/src/index";
-import { createMemoryKv, createNoopQueue, createTestD1 } from "./helpers/cf-mocks";
+import { createApp } from "../src/index";
+import { createMemoryKv, createTestD1 } from "./helpers/cf-mocks";
 
 interface OpenApiResponseSpec {
     $ref?: string;
@@ -29,9 +27,8 @@ function createOpenApiValidator(specPath: string) {
     const ajv = new Ajv2020({ allErrors: true, strict: false });
     addFormats(ajv);
 
-    // Register all schemas under their #/components/schemas/<Name> pointers
     const rootSchema = {
-        $id: "https://lexide.local/gateway.yaml",
+        $id: "https://lexide.local/openapi.yaml",
         components: doc.components ?? { schemas: {} },
     };
     ajv.addSchema(rootSchema);
@@ -76,73 +73,78 @@ function createOpenApiValidator(specPath: string) {
     };
 }
 
-describe("OpenAPI 3.1 contract conformance tests (AJV validator against contracts/openapi/gateway.yaml)", () => {
+describe("OpenAPI 3.1 contract conformance tests (AJV validator against contracts/openapi.yaml)", () => {
     const rootDir = join(import.meta.dir, "..");
-    const assertMatches = createOpenApiValidator(join(rootDir, "contracts/openapi/gateway.yaml"));
+    const assertMatches = createOpenApiValidator(join(rootDir, "contracts/openapi.yaml"));
 
-    test("real responses across gateway -> identity -> library strictly conform to gateway.yaml", async () => {
-        const identityApp = createIdentityApp();
-        const identityEnv = {
-            IDENTITY_DB: createTestD1(readFileSync(join(rootDir, "services/identity-service/migrations/0001_init.sql"), "utf8")),
-            IDENTITY_KV: createMemoryKv(),
-            WORKSPACE_EVENTS_QUEUE: createNoopQueue() as unknown as Queue<never>,
-        };
-
-        const libraryApp = createLibraryApp();
-        const libraryEnv = {
-            LIBRARY_DB: createTestD1(readFileSync(join(rootDir, "services/library-service/migrations/0001_init.sql"), "utf8")),
-            DOCUMENT_EVENTS_QUEUE: createNoopQueue() as unknown as Queue<never>,
-        };
-
-        const gatewayApp = createGatewayApp();
-        const gatewayEnv = {
-            GATEWAY_KV: createMemoryKv(),
+    test("all core endpoints conform to OpenAPI 3.1 schemas", async () => {
+        const app = createApp();
+        const env = {
+            DB: createTestD1(readFileSync(join(rootDir, "migrations/0001_init.sql"), "utf8")),
+            KV: createMemoryKv(),
             RATE_LIMITER: { async limit() { return { success: true }; } },
-            IDENTITY: { fetch: (req: RequestInfo | URL, init?: RequestInit) => identityApp.fetch(new Request(req, init), identityEnv) } as unknown as Fetcher,
-            LIBRARY: { fetch: (req: RequestInfo | URL, init?: RequestInit) => libraryApp.fetch(new Request(req, init), libraryEnv) } as unknown as Fetcher,
         };
 
         // 1. GET /healthz
-        const hRes = await gatewayApp.fetch(new Request("http://localhost:8080/healthz"), gatewayEnv);
+        const hRes = await app.fetch(new Request("http://localhost:8080/healthz"), env);
         expect(hRes.status).toBe(200);
         assertMatches("/healthz", "get", "200", "application/json", await hRes.json());
 
-        // 2. GET /.well-known/jwks.json
-        const jwksRes = await gatewayApp.fetch(new Request("http://localhost:8080/.well-known/jwks.json"), gatewayEnv);
+        // 2. GET /ready
+        const rRes = await app.fetch(new Request("http://localhost:8080/ready"), env);
+        expect(rRes.status).toBe(200);
+        assertMatches("/ready", "get", "200", "application/json", await rRes.json());
+
+        // 3. GET /.well-known/jwks.json
+        const jwksRes = await app.fetch(new Request("http://localhost:8080/.well-known/jwks.json"), env);
         expect(jwksRes.status).toBe(200);
         assertMatches("/.well-known/jwks.json", "get", "200", "application/json", await jwksRes.json());
 
-        // 3. POST /api/v1/auth/register (201)
-        const regRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/auth/register", {
+        // 4. POST /api/v1/auth/register (201)
+        const regRes = await app.fetch(new Request("http://localhost:8080/api/v1/auth/register", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ email: "contract@lexide.vn", password: "Password123!", full_name: "Contract Tester" }),
-        }), gatewayEnv);
+        }), env);
         expect(regRes.status).toBe(201);
         assertMatches("/api/v1/auth/register", "post", "201", "application/json", await regRes.json());
 
-        // 4. POST /api/v1/auth/login (200)
-        const loginRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/auth/login", {
+        // 5. POST /api/v1/auth/login (200)
+        const loginRes = await app.fetch(new Request("http://localhost:8080/api/v1/auth/login", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ email: "contract@lexide.vn", password: "Password123!" }),
-        }), gatewayEnv);
+        }), env);
         expect(loginRes.status).toBe(200);
         const loginBody = (await loginRes.json()) as { access_token: string };
         assertMatches("/api/v1/auth/login", "post", "200", "application/json", loginBody);
 
-        // 5. POST /api/v1/workspaces (201)
-        const wsRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/workspaces", {
+        // 6. GET /api/v1/auth/me (200)
+        const meRes = await app.fetch(new Request("http://localhost:8080/api/v1/auth/me", {
+            headers: { authorization: `Bearer ${loginBody.access_token}` },
+        }), env);
+        expect(meRes.status).toBe(200);
+        assertMatches("/api/v1/auth/me", "get", "200", "application/json", await meRes.json());
+
+        // 7. POST /api/v1/workspaces (201)
+        const wsRes = await app.fetch(new Request("http://localhost:8080/api/v1/workspaces", {
             method: "POST",
             headers: { "content-type": "application/json", authorization: `Bearer ${loginBody.access_token}` },
             body: JSON.stringify({ name: "Contract Workspace" }),
-        }), gatewayEnv);
+        }), env);
         expect(wsRes.status).toBe(201);
         const wsBody = (await wsRes.json()) as { id: string };
         assertMatches("/api/v1/workspaces", "post", "201", "application/json", wsBody);
 
-        // 6. POST /api/v1/documents (201)
-        const docRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/documents", {
+        // 8. GET /api/v1/workspaces (200)
+        const wsListRes = await app.fetch(new Request("http://localhost:8080/api/v1/workspaces", {
+            headers: { authorization: `Bearer ${loginBody.access_token}` },
+        }), env);
+        expect(wsListRes.status).toBe(200);
+        assertMatches("/api/v1/workspaces", "get", "200", "application/json", await wsListRes.json());
+
+        // 9. POST /api/v1/documents (201)
+        const docRes = await app.fetch(new Request("http://localhost:8080/api/v1/documents", {
             method: "POST",
             headers: {
                 "content-type": "application/json",
@@ -154,23 +156,23 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
                 kind: "DRAFT",
                 content: "Điều 1. Xử phạt\n1. Phạt tiền từ 6 triệu đồng đến 4 triệu đồng đối với hành vi vi phạm Điều 99.",
             }),
-        }), gatewayEnv);
+        }), env);
         expect(docRes.status).toBe(201);
         const docBody = (await docRes.json()) as { id: string; version: number };
         assertMatches("/api/v1/documents", "post", "201", "application/json", docBody);
 
-        // 7. GET /api/v1/documents (200)
-        const listRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/documents", {
+        // 10. GET /api/v1/documents (200)
+        const listRes = await app.fetch(new Request("http://localhost:8080/api/v1/documents", {
             headers: {
                 authorization: `Bearer ${loginBody.access_token}`,
                 "x-workspace-id": wsBody.id,
             },
-        }), gatewayEnv);
+        }), env);
         expect(listRes.status).toBe(200);
         assertMatches("/api/v1/documents", "get", "200", "application/json", await listRes.json());
 
-        // 8. Unauthorized 401 RFC 9457 ProblemDetails
-        const unauthRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/documents"), gatewayEnv);
+        // 11. Unauthorized 401 RFC 9457 ProblemDetails
+        const unauthRes = await app.fetch(new Request("http://localhost:8080/api/v1/documents"), env);
         expect(unauthRes.status).toBe(401);
         assertMatches("/api/v1/documents", "get", "401", "application/problem+json", await unauthRes.json());
     });

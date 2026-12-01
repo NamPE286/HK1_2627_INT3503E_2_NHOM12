@@ -1,4 +1,4 @@
-// Shared contract types for Week-13 core services (aligned with common.yaml & asyncapi.yaml).
+// Shared contract types for lexide-backend (aligned with contracts/openapi.yaml).
 
 export type DocumentKind = "CORPUS" | "DRAFT";
 
@@ -25,29 +25,4 @@ export interface OutlineNode {
     start_line: number;
     end_line: number;
     children?: OutlineNode[];
-}
-
-export interface EventEnvelope<TData> {
-    event_id: string;
-    event_type: string;
-    event_version: number;
-    occurred_at: string;
-    correlation_id: string;
-    workspace_id: string;
-    producer: "identity-service" | "library-service";
-    data: TData;
-}
-
-export interface WorkspaceEventData {
-    workspace_id: string;
-    name: string;
-    owner_id?: string;
-}
-
-export interface DocumentEventData {
-    document_id: string;
-    version: number;
-    kind: DocumentKind;
-    title: string;
-    content_hash: string;
 }

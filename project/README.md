@@ -1,31 +1,54 @@
-# LexIDE SOA — Hệ thống Quản lý & Kiểm lỗi Văn bản Luật theo Kiến trúc Hướng dịch vụ
+# LexIDE — Hệ thống Quản lý & Kiểm lỗi Văn bản Luật trên Cloudflare Workers
 
-Hệ thống SOA chạy hoàn toàn trên **Cloudflare Workers / Wrangler** (tách riêng `project/frontend/` và `project/backend/`, **không dùng Docker**), dùng Cloudflare D1, KV, Queues và Service Bindings.
+Hệ thống chạy hoàn toàn trên **Cloudflare Workers / Wrangler** với **2 Workers duy nhất** (không chia microservice, không Docker):
+- **Backend Worker (`lexide-backend`)** trong `project/backend/`: Modular Monolith theo chuẩn **MVC** (`models/`, `views/`, `controllers/`, `routes/`, `validators/`, `middlewares/`, `lib/`), dùng 1 Cloudflare D1 (`lexide-backend-db`), 1 KV (`KV`) và Rate Limiter (`RATE_LIMITER`).
+- **Frontend Worker (`lexide-frontend`)** trong `project/frontend/`: SvelteKit 2 + Svelte 5 + CodeMirror 6 + Workers Static Assets + `/config.json`.
 
-## Phạm vi Tuần 13 (5 nhánh tuyến tính cho 5 thành viên)
-- `feat/c1-contracts-workspace`: Hợp đồng OpenAPI 3.1 (`gateway-service`, `identity-service`, `library-service`, `gateway.yaml`), AsyncAPI 3.0 (`workspace.*`, `document.*`), ADR (`docs/DESIGN-DECISIONS.md`).
-- `feat/c2-identity-service`: `lexide-soa-identity` (D1 `lexide-soa-identity-db`, KV `lexide-soa-identity-kv`, RS256 JWT/JWKS, refresh rotation, workspace, outbox).
-- `feat/c3-library-service`: `lexide-soa-library` (D1 `lexide-soa-library-db`, CRUD phiên bản văn bản `CORPUS`/`DRAFT`, import `.txt`/`.docx`, tách cây Chương/Điều/Khoản, outbox).
-- `feat/c4-api-gateway`: `lexide-soa-gateway` (CORS, xác thực RS256 qua JWKS, kiểm tra thành viên workspace, rate limit KV, chặn `/internal/*` 404).
-- `feat/c5-frontend-tests-docs`: Frontend Worker (`lexide-soa-frontend`), AJV contract tests, script Wrangler 3-Worker (`migrate-local.sh`, `dev-wrangler.sh`, `e2e.sh`), báo cáo & slide brief Tuần 13.
+## Chạy cục bộ (Wrangler)
 
-> **Phần ghim cho Tuần 14 (`feat/week2-rule-ai-pipeline`)**: `rule-engine-service` (Tầng 0 chưng cất + `constraint-verifier`), `ai-inference-service` (Tầng 1/2 Gemini), và `analysis-orchestrator` (điều phối 3 tầng, SSE, chế độ `DEGRADED`) được ghim sang tuần sau.
-
-## Chạy cục bộ (Wrangler, không Docker)
-
+Backend Worker (`http://localhost:8080`):
 ```bash
 cd project/backend
 bun install
+bun run typecheck
 bun run contracts:lint
-bun test services/ tests/
+bun run test
 ./scripts/e2e.sh
+bun run dev
 ```
 
-Chạy Frontend Worker (SvelteKit VSCode IDE):
+Frontend Worker (`http://localhost:8788`):
 ```bash
 cd project/frontend
 bun install
 bun run typecheck
-bun test
+bun run test
+bun run build
 bun run dev:worker
 ```
+
+## Deploy lên Cloudflare (2 Workers)
+
+1. Chạy migration lên D1 (`lexide-soa-identity-db`) và deploy Backend Worker (`lexide-backend`):
+   ```bash
+   cd project/backend
+   ./scripts/migrate-remote.sh
+   ./scripts/deploy-backend.sh
+   ```
+2. Deploy Frontend Worker (`lexide-frontend`):
+   ```bash
+   cd project/frontend
+   ./scripts/deploy-frontend.sh
+   ```
+3. Chạy smoke test trên live:
+   ```bash
+   ./project/scripts/smoke-live.sh
+   ```
+
+## CI/CD (GitHub Actions)
+
+- **CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)): chạy trên mỗi PR và push vào `main` (`verify-two-workers`, `backend-ci`, `frontend-ci`).
+- **CD** ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)): tự động chạy sau khi CI trên `main` pass, thực hiện remote D1 migration, deploy 2 Workers và chạy `project/scripts/smoke-live.sh`.
+- Cần cấu hình 2 GitHub Secrets trong **Settings → Secrets and variables → Actions**:
+  - `CLOUDFLARE_API_TOKEN` (quyền `Workers Scripts: Edit`, `D1: Edit`, `Workers KV Storage: Read`, `Account Settings: Read`)
+  - `CLOUDFLARE_ACCOUNT_ID` (`98e26f44379fc23ac02bd0c2bf84a985`)

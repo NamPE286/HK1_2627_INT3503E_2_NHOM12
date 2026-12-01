@@ -33,7 +33,7 @@
         class="activity-btn"
         class:active={ide.sidebarOpen && ide.sidebarTab === "ACCOUNT"}
         onclick={() => selectTab("ACCOUNT")}
-        title="Account & Gateway"
+        title="Account & Backend"
     >
         <UserCheck size={20} />
     </button>

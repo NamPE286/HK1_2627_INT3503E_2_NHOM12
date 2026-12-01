@@ -17,7 +17,7 @@
             {#if !ide.isAuthenticated}
                 <button class="action-btn" onclick={() => { ide.sidebarTab = "ACCOUNT"; ide.sidebarOpen = true; }}>
                     <LogIn size={16} class="shrink-icon" />
-                    <span>Sign in to Gateway (<code>{ide.apiBase}</code>)</span>
+                    <span>Sign in to Backend API (<code>{ide.apiBase}</code>)</span>
                 </button>
             {:else}
                 <button class="action-btn" onclick={() => ide.createSampleDraft()}>

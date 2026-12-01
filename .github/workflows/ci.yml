@@ -1,0 +1,84 @@
+name: CI — Backend & Frontend
+
+on:
+    pull_request:
+        branches: [main]
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    verify-two-workers:
+        name: Verify 2-Worker Architecture
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - name: Assert only 2 wrangler.jsonc files exist
+              run: |
+                  FOUND="$(find project -name "wrangler.*" -not -path "*/node_modules/*" | sort)"
+                  EXPECTED=$'project/backend/wrangler.jsonc\nproject/frontend/wrangler.jsonc'
+                  echo "Found Wrangler configs:"
+                  echo "$FOUND"
+                  if [[ "$FOUND" != "$EXPECTED" ]]; then
+                    echo "ERROR: Expected exactly 2 Wrangler configs." >&2
+                    exit 1
+                  fi
+
+    backend-ci:
+        name: Backend CI (MVC + OpenAPI + E2E)
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: project/backend
+        steps:
+            - uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: latest
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "22"
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+            - name: TypeScript check
+              run: bun run typecheck
+            - name: Lint OpenAPI 3.1 contract
+              run: bun run contracts:lint
+            - name: Run unit, contract, and MVC boundary tests
+              run: bun run test
+            - name: Run local Wrangler D1 E2E
+              run: ./scripts/e2e.sh
+            - name: Wrangler deploy dry-run
+              run: npx wrangler deploy --dry-run --config wrangler.jsonc
+
+    frontend-ci:
+        name: Frontend CI (SvelteKit + Worker)
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: project/frontend
+        steps:
+            - uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: latest
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "22"
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+            - name: SvelteKit & Worker typecheck
+              run: bun run typecheck
+            - name: Run Worker unit tests
+              run: bun run test
+            - name: Build SvelteKit SPA
+              run: bun run build
+            - name: Wrangler deploy dry-run
+              run: npx wrangler deploy --dry-run --config wrangler.jsonc

@@ -84,7 +84,7 @@ export class IdeStore {
         // 401 or any HTTP response means the gateway is reachable (not offline)
         this.gatewayStatus = res.status === 0 ? "offline" : "online";
         this.statusMessage =
-            this.gatewayStatus === "online" ? "Gateway connected" : "Gateway unreachable";
+            this.gatewayStatus === "online" ? "Backend API connected" : "Backend API unreachable";
     }
 
     async loginOrRegister() {

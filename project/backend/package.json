@@ -1,22 +1,30 @@
 {
-    "name": "lexide-soa-linter",
+    "name": "lexide-backend",
     "private": true,
-    "workspaces": [
-        "services/*"
-    ],
+    "type": "module",
     "scripts": {
-        "contracts:build": "./contracts/build-gateway.sh",
-        "contracts:lint": "cd contracts && npx --yes @redocly/cli lint --config redocly.yaml openapi/*.yaml && npx --yes @asyncapi/cli validate asyncapi.yaml",
+        "contracts:lint": "cd contracts && npx --yes @redocly/cli lint --config redocly.yaml openapi.yaml",
         "db:migrate": "./scripts/migrate-local.sh",
+        "db:migrate:remote": "./scripts/migrate-remote.sh",
         "dev": "./scripts/dev-wrangler.sh",
-        "test": "bun test services/ tests/",
+        "deploy": "./scripts/deploy-backend.sh",
+        "typecheck": "tsc --noEmit",
+        "test": "bun test tests/",
         "e2e": "./scripts/e2e.sh"
+    },
+    "dependencies": {
+        "@hono/zod-validator": "^0.4.3",
+        "fast-xml-parser": "^4.5.3",
+        "fflate": "^0.8.2",
+        "hono": "^4.7.5",
+        "jose": "^6.0.0",
+        "uuid": "^11.1.0",
+        "zod": "^3.24.2"
     },
     "devDependencies": {
         "@cloudflare/workers-types": "^4.20260301.0",
         "ajv": "^8.17.1",
         "ajv-formats": "^3.0.1",
-        "hono": "^4.7.5",
         "js-yaml": "^4.1.0",
         "typescript": "^5.8.2",
         "wrangler": "^4.130.0"

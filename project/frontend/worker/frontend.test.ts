@@ -16,10 +16,10 @@ function walkSourceFiles(dir: string): string[] {
     return results;
 }
 
-describe("lexide-soa-frontend", () => {
+describe("lexide-frontend", () => {
     test("serves /config.json with configured API_BASE_URL", async () => {
         const res = await worker.fetch(new Request("http://frontend.local/config.json"), {
-            API_BASE_URL: "https://lexide-soa-gateway.example.workers.dev",
+            API_BASE_URL: "https://lexide-backend.example.workers.dev",
             ASSETS: {
                 async fetch() {
                     return new Response("not-called", { status: 404 });
@@ -28,7 +28,7 @@ describe("lexide-soa-frontend", () => {
         });
         expect(res.status).toBe(200);
         const body = (await res.json()) as { api_base_url: string };
-        expect(body.api_base_url).toBe("https://lexide-soa-gateway.example.workers.dev");
+        expect(body.api_base_url).toBe("https://lexide-backend.example.workers.dev");
     });
 
     test("serves /config.json with default API_BASE_URL when unset", async () => {

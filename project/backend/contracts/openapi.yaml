@@ -1,0 +1,1512 @@
+openapi: 3.1.0
+info:
+    title: LexIDE Backend API
+    version: 1.0.0
+    summary: Unified Modular Monolith Backend for LexIDE on Cloudflare Workers
+    description: |
+        Single Cloudflare Worker (`lexide-backend`) serving authentication (RS256 JWT + JWKS, refresh token rotation),
+        workspace management, and versioned legal document management (`.txt`/`.docx` import, Vietnamese outline parsing).
+    contact:
+        name: LexIDE Team
+        email: team@lexide.local
+    license:
+        name: MIT
+        identifier: MIT
+servers:
+    - url: http://localhost:8080
+      description: Local Wrangler Backend Worker
+security:
+    - BearerAuth: []
+tags:
+    - name: System
+      description: Liveness, readiness, and JWKS discovery
+    - name: Auth
+      description: RS256 JWT registration, login, refresh token rotation, and logout
+    - name: Workspaces
+      description: Isolated legislative workspaces and membership management
+    - name: Library
+      description: Legal corpus documents, draft versions, .txt/.docx import, and structure parsing
+
+paths:
+    /healthz:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            operationId: system.healthz
+            summary: Backend liveness probe
+            description: Returns 200 OK when the backend Worker is alive.
+            security: []
+            responses:
+                "200":
+                    description: Backend is alive.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/HealthStatus"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /ready:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            operationId: system.ready
+            summary: Backend readiness probe
+            description: Verifies D1 database connectivity and KV RSA keypair availability.
+            security: []
+            responses:
+                "200":
+                    description: Backend is ready.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ReadinessStatus"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "503":
+                    $ref: "#/components/responses/ServiceUnavailable"
+
+    /.well-known/jwks.json:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            operationId: auth.getJwks
+            summary: Public RS256 JWKS
+            description: Exposes the active RS256 public key.
+            security: []
+            responses:
+                "200":
+                    description: JWKS document.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required:
+                                    - keys
+                                properties:
+                                    keys:
+                                        type: array
+                                        items:
+                                            type: object
+                                            required:
+                                                - kty
+                                                - kid
+                                                - use
+                                                - alg
+                                                - n
+                                                - e
+                                            properties:
+                                                kty:
+                                                    type: string
+                                                kid:
+                                                    type: string
+                                                use:
+                                                    type: string
+                                                alg:
+                                                    type: string
+                                                n:
+                                                    type: string
+                                                e:
+                                                    type: string
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/auth/register:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Auth
+            operationId: auth.register
+            summary: Register a new user account
+            description: Creates a new user account with salted PBKDF2 password hash.
+            security: []
+            parameters:
+                - $ref: "#/components/parameters/IdempotencyKeyHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/RegisterRequest"
+            responses:
+                "201":
+                    description: User registered.
+                    headers:
+                        Location:
+                            $ref: "#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/UserProfile"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "409":
+                    $ref: "#/components/responses/Conflict"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/auth/login:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Auth
+            operationId: auth.login
+            summary: Login and issue RS256 access and refresh tokens
+            description: Authenticates email/password and returns an access token and 7-day refresh token.
+            security: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/LoginRequest"
+            responses:
+                "200":
+                    description: Authenticated token pair.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/TokenPairResponse"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/auth/refresh:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Auth
+            operationId: auth.refresh
+            summary: Rotate refresh token passed in JSON body
+            description: Accepts `refresh_token` in JSON body, revokes the old token, and issues a rotated token pair.
+            security: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/RefreshTokenRequest"
+            responses:
+                "200":
+                    description: Rotated token pair.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/TokenPairResponse"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/auth/logout:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Auth
+            operationId: auth.logout
+            summary: Revoke refresh token passed in JSON body
+            description: Revokes the supplied refresh token in D1.
+            security: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/RefreshTokenRequest"
+            responses:
+                "204":
+                    description: Refresh token revoked.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/auth/me:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - Auth
+            operationId: auth.me
+            summary: Return authenticated user profile
+            description: Returns the current user's identity and role claims.
+            responses:
+                "200":
+                    description: Current user profile.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/UserProfile"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/workspaces:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - Workspaces
+            operationId: workspaces.list
+            summary: List workspaces accessible to caller
+            description: Returns active workspaces owned by or shared with the authenticated user.
+            parameters:
+                - $ref: "#/components/parameters/LimitParam"
+                - $ref: "#/components/parameters/CursorParam"
+            responses:
+                "200":
+                    description: Paginated workspace list.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/WorkspaceListResponse"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+        post:
+            tags:
+                - Workspaces
+            operationId: workspaces.create
+            summary: Create a workspace
+            description: Creates a workspace owned by the caller.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateWorkspaceRequest"
+            responses:
+                "201":
+                    description: Workspace created.
+                    headers:
+                        Location:
+                            $ref: "#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Workspace"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/workspaces/{workspaceId}:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - name: workspaceId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Workspaces
+            operationId: workspaces.get
+            summary: Get workspace details
+            description: Retrieves workspace metadata if caller is a member.
+            responses:
+                "200":
+                    description: Workspace details.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Workspace"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+        delete:
+            tags:
+                - Workspaces
+            operationId: workspaces.delete
+            summary: Delete a workspace
+            description: Marks workspace deleted in D1 (OWNER only).
+            responses:
+                "204":
+                    description: Workspace deleted.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/workspaces/{workspaceId}/members:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - name: workspaceId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        post:
+            tags:
+                - Workspaces
+            operationId: workspaces.addMember
+            summary: Add or update workspace member role
+            description: Assigns OWNER, EDITOR, or VIEWER role to a user by email (OWNER only).
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/AddMemberRequest"
+            responses:
+                "201":
+                    description: Member role assigned.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/WorkspaceMember"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/documents:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - $ref: "#/components/parameters/WorkspaceHeader"
+        get:
+            tags:
+                - Library
+            operationId: documents.list
+            summary: List documents in workspace
+            description: Returns paginated corpus laws and drafts belonging to the workspace specified by `X-Workspace-Id`.
+            parameters:
+                - $ref: "#/components/parameters/LimitParam"
+                - $ref: "#/components/parameters/CursorParam"
+                - name: kind
+                  in: query
+                  required: false
+                  description: Filter by document kind (`CORPUS` or `DRAFT`).
+                  schema:
+                      $ref: "#/components/schemas/DocumentKind"
+                - name: q
+                  in: query
+                  required: false
+                  description: Optional search on title or doc_number.
+                  schema:
+                      type: string
+            responses:
+                "200":
+                    description: Paginated document list.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/DocumentListResponse"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+        post:
+            tags:
+                - Library
+            operationId: documents.create
+            summary: Create a corpus document or draft
+            description: Creates version 1 of a legal document in the target workspace and parses its structural tree.
+            parameters:
+                - $ref: "#/components/parameters/IdempotencyKeyHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateDocumentRequest"
+            responses:
+                "201":
+                    description: Document created.
+                    headers:
+                        Location:
+                            $ref: "#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "409":
+                    $ref: "#/components/responses/Conflict"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/documents/import:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - $ref: "#/components/parameters/WorkspaceHeader"
+        post:
+            tags:
+                - Library
+            operationId: documents.import
+            summary: Import a .txt or .docx legal document
+            description: Accepts multipart form data with a `.txt` or `.docx` file, extracts UTF-8 legal text, parses Chapter/Article/Clause structure, and persists version 1.
+            requestBody:
+                required: true
+                content:
+                    multipart/form-data:
+                        schema:
+                            type: object
+                            required:
+                                - file
+                                - title
+                                - kind
+                            properties:
+                                file:
+                                    type: string
+                                    format: binary
+                                title:
+                                    type: string
+                                    minLength: 1
+                                    maxLength: 300
+                                kind:
+                                    $ref: "#/components/schemas/DocumentKind"
+                                doc_number:
+                                    type: string
+                                    maxLength: 120
+                                doc_type:
+                                    type: string
+                                    maxLength: 120
+                                issuing_body:
+                                    type: string
+                                    maxLength: 200
+            responses:
+                "201":
+                    description: Document imported and parsed.
+                    headers:
+                        Location:
+                            $ref: "#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/documents/{documentId}:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - $ref: "#/components/parameters/WorkspaceHeader"
+            - name: documentId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Library
+            operationId: documents.get
+            summary: Get document details and parsed outline
+            description: Returns the latest version of a document along with its parsed Chapter/Article/Clause outline.
+            responses:
+                "200":
+                    description: Document details.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+        put:
+            tags:
+                - Library
+            operationId: documents.update
+            summary: Update document content and increment version
+            description: Creates a new monotonically increasing document version and re-parses the structural outline.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/UpdateDocumentRequest"
+            responses:
+                "200":
+                    description: Updated document with incremented version.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Document"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+        delete:
+            tags:
+                - Library
+            operationId: documents.delete
+            summary: Soft-delete a document from the workspace
+            description: Marks the document as deleted.
+            responses:
+                "200":
+                    description: Document deleted.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required:
+                                    - deleted
+                                    - id
+                                properties:
+                                    deleted:
+                                        type: boolean
+                                    id:
+                                        type: string
+                                        format: uuid
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/documents/{documentId}/versions:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - $ref: "#/components/parameters/WorkspaceHeader"
+            - name: documentId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Library
+            operationId: documents.listVersions
+            summary: List document version history
+            description: Returns historical versions of the document in descending version order.
+            responses:
+                "200":
+                    description: Version list.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/DocumentVersionListResponse"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v1/documents/{documentId}/outline:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - $ref: "#/components/parameters/WorkspaceHeader"
+            - name: documentId
+              in: path
+              required: true
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Library
+            operationId: documents.getOutline
+            summary: Get document outline
+            description: Returns the parsed structural outline for the latest or specified version.
+            parameters:
+                - name: version
+                  in: query
+                  required: false
+                  schema:
+                      type: integer
+                      minimum: 1
+            responses:
+                "200":
+                    description: Document outline.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required:
+                                    - document_id
+                                    - version
+                                    - outline
+                                properties:
+                                    document_id:
+                                        type: string
+                                        format: uuid
+                                    version:
+                                        type: integer
+                                        minimum: 1
+                                    outline:
+                                        type: array
+                                        items:
+                                            $ref: "#/components/schemas/OutlineNode"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+components:
+    securitySchemes:
+        BearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+
+    headers:
+        CorrelationId:
+            description: Request correlation identifier.
+            required: true
+            schema:
+                type: string
+                format: uuid
+        Location:
+            description: Canonical URI of the newly created resource.
+            required: false
+            schema:
+                type: string
+                format: uri-reference
+        RetryAfter:
+            description: Seconds to wait before retrying.
+            required: false
+            schema:
+                type: integer
+                minimum: 1
+
+    parameters:
+        CorrelationIdHeader:
+            name: X-Correlation-Id
+            in: header
+            required: false
+            schema:
+                type: string
+                format: uuid
+        WorkspaceHeader:
+            name: X-Workspace-Id
+            in: header
+            required: true
+            schema:
+                type: string
+                format: uuid
+        IdempotencyKeyHeader:
+            name: Idempotency-Key
+            in: header
+            required: false
+            schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+        LimitParam:
+            name: limit
+            in: query
+            required: false
+            schema:
+                type: integer
+                minimum: 1
+                maximum: 100
+                default: 20
+        CursorParam:
+            name: cursor
+            in: query
+            required: false
+            schema:
+                type: string
+
+    responses:
+        BadRequest:
+            description: Malformed request or validation failure (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+        Unauthorized:
+            description: Missing, invalid, or expired Bearer token (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+        Forbidden:
+            description: Authenticated caller lacks permission for the target workspace or resource (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+        NotFound:
+            description: Requested resource was not found (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+        Conflict:
+            description: Resource conflict or Idempotency-Key reuse with mismatched payload (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+        TooManyRequests:
+            description: Rate limit exceeded (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+                Retry-After:
+                    $ref: "#/components/headers/RetryAfter"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+        InternalServerError:
+            description: Unexpected internal error (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+        ServiceUnavailable:
+            description: Service temporarily unavailable (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+
+    schemas:
+        ProblemDetails:
+            type: object
+            required:
+                - type
+                - title
+                - status
+                - detail
+                - instance
+                - correlation_id
+            properties:
+                type:
+                    type: string
+                    format: uri-reference
+                title:
+                    type: string
+                status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                detail:
+                    type: string
+                instance:
+                    type: string
+                    format: uri-reference
+                correlation_id:
+                    type: string
+                    format: uuid
+                errors:
+                    type: array
+                    items:
+                        type: object
+                        required:
+                            - field
+                            - message
+                        properties:
+                            field:
+                                type: string
+                            message:
+                                type: string
+
+        PaginationMeta:
+            type: object
+            required:
+                - limit
+                - has_more
+            properties:
+                limit:
+                    type: integer
+                    minimum: 1
+                next_cursor:
+                    type:
+                        - string
+                        - "null"
+                has_more:
+                    type: boolean
+
+        HealthStatus:
+            type: object
+            required:
+                - status
+                - service
+            properties:
+                status:
+                    type: string
+                    enum:
+                        - ok
+                service:
+                    type: string
+                version:
+                    type: string
+
+        ReadinessStatus:
+            type: object
+            required:
+                - status
+                - service
+                - checks
+            properties:
+                status:
+                    type: string
+                    enum:
+                        - ready
+                        - degraded
+                service:
+                    type: string
+                checks:
+                    type: object
+                    additionalProperties:
+                        type: string
+
+        RegisterRequest:
+            type: object
+            required:
+                - email
+                - password
+                - full_name
+            properties:
+                email:
+                    type: string
+                    format: email
+                password:
+                    type: string
+                    minLength: 8
+                full_name:
+                    type: string
+                    minLength: 1
+
+        LoginRequest:
+            type: object
+            required:
+                - email
+                - password
+            properties:
+                email:
+                    type: string
+                    format: email
+                password:
+                    type: string
+                    minLength: 1
+
+        RefreshTokenRequest:
+            type: object
+            required:
+                - refresh_token
+            properties:
+                refresh_token:
+                    type: string
+                    minLength: 20
+
+        UserProfile:
+            type: object
+            required:
+                - id
+                - email
+                - full_name
+                - role
+                - created_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                email:
+                    type: string
+                    format: email
+                full_name:
+                    type: string
+                role:
+                    type: string
+                    enum:
+                        - ADMIN
+                        - DRAFTER
+                        - VIEWER
+                created_at:
+                    type: string
+                    format: date-time
+
+        TokenPairResponse:
+            type: object
+            required:
+                - access_token
+                - refresh_token
+                - token_type
+                - expires_in
+                - user
+            properties:
+                access_token:
+                    type: string
+                refresh_token:
+                    type: string
+                token_type:
+                    type: string
+                    enum:
+                        - Bearer
+                expires_in:
+                    type: integer
+                    minimum: 60
+                user:
+                    $ref: "#/components/schemas/UserProfile"
+
+        CreateWorkspaceRequest:
+            type: object
+            required:
+                - name
+            properties:
+                name:
+                    type: string
+                    minLength: 1
+
+        Workspace:
+            type: object
+            required:
+                - id
+                - owner_user_id
+                - name
+                - role
+                - status
+                - created_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                owner_user_id:
+                    type: string
+                    format: uuid
+                name:
+                    type: string
+                role:
+                    type: string
+                    enum:
+                        - OWNER
+                        - EDITOR
+                        - VIEWER
+                status:
+                    type: string
+                    enum:
+                        - ACTIVE
+                        - DELETED
+                created_at:
+                    type: string
+                    format: date-time
+
+        WorkspaceListResponse:
+            type: object
+            required:
+                - items
+                - pagination
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Workspace"
+                pagination:
+                    $ref: "#/components/schemas/PaginationMeta"
+
+        AddMemberRequest:
+            type: object
+            required:
+                - email
+            properties:
+                email:
+                    type: string
+                    format: email
+                role:
+                    type: string
+                    enum:
+                        - OWNER
+                        - EDITOR
+                        - VIEWER
+                    default: VIEWER
+
+        WorkspaceMember:
+            type: object
+            required:
+                - workspace_id
+                - user_id
+                - email
+                - full_name
+                - role
+                - created_at
+            properties:
+                workspace_id:
+                    type: string
+                    format: uuid
+                user_id:
+                    type: string
+                    format: uuid
+                email:
+                    type: string
+                    format: email
+                full_name:
+                    type: string
+                role:
+                    type: string
+                    enum:
+                        - OWNER
+                        - EDITOR
+                        - VIEWER
+                created_at:
+                    type: string
+                    format: date-time
+
+        DocumentKind:
+            type: string
+            enum:
+                - CORPUS
+                - DRAFT
+
+        OutlineNode:
+            type: object
+            required:
+                - kind
+                - number
+                - title
+                - start_line
+                - end_line
+            properties:
+                kind:
+                    type: string
+                    enum:
+                        - CHAPTER
+                        - ARTICLE
+                        - CLAUSE
+                        - POINT
+                number:
+                    type: string
+                title:
+                    type: string
+                start_line:
+                    type: integer
+                    minimum: 1
+                end_line:
+                    type: integer
+                    minimum: 1
+                children:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/OutlineNode"
+
+        CreateDocumentRequest:
+            type: object
+            required:
+                - title
+                - kind
+                - content
+            properties:
+                title:
+                    type: string
+                    minLength: 1
+                    maxLength: 300
+                kind:
+                    $ref: "#/components/schemas/DocumentKind"
+                content:
+                    type: string
+                    minLength: 1
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                issuing_body:
+                    type:
+                        - string
+                        - "null"
+
+        UpdateDocumentRequest:
+            type: object
+            properties:
+                title:
+                    type: string
+                    minLength: 1
+                    maxLength: 300
+                kind:
+                    $ref: "#/components/schemas/DocumentKind"
+                content:
+                    type: string
+                    minLength: 1
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                issuing_body:
+                    type:
+                        - string
+                        - "null"
+                change_note:
+                    type:
+                        - string
+                        - "null"
+
+        Document:
+            type: object
+            required:
+                - id
+                - workspace_id
+                - title
+                - kind
+                - version
+                - content
+                - content_hash
+                - article_count
+                - clause_count
+                - point_count
+                - outline
+                - created_at
+                - updated_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                workspace_id:
+                    type: string
+                    format: uuid
+                title:
+                    type: string
+                kind:
+                    $ref: "#/components/schemas/DocumentKind"
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                issuing_body:
+                    type:
+                        - string
+                        - "null"
+                version:
+                    type: integer
+                    minimum: 1
+                content:
+                    type: string
+                content_hash:
+                    type: string
+                article_count:
+                    type: integer
+                    minimum: 0
+                clause_count:
+                    type: integer
+                    minimum: 0
+                point_count:
+                    type: integer
+                    minimum: 0
+                outline:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/OutlineNode"
+                created_at:
+                    type: string
+                    format: date-time
+                updated_at:
+                    type: string
+                    format: date-time
+
+        DocumentSummary:
+            type: object
+            required:
+                - id
+                - workspace_id
+                - title
+                - kind
+                - version
+                - content_hash
+                - article_count
+                - clause_count
+                - point_count
+                - created_at
+                - updated_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                workspace_id:
+                    type: string
+                    format: uuid
+                title:
+                    type: string
+                kind:
+                    $ref: "#/components/schemas/DocumentKind"
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                issuing_body:
+                    type:
+                        - string
+                        - "null"
+                version:
+                    type: integer
+                    minimum: 1
+                content_hash:
+                    type: string
+                article_count:
+                    type: integer
+                    minimum: 0
+                clause_count:
+                    type: integer
+                    minimum: 0
+                point_count:
+                    type: integer
+                    minimum: 0
+                created_at:
+                    type: string
+                    format: date-time
+                updated_at:
+                    type: string
+                    format: date-time
+
+        DocumentListResponse:
+            type: object
+            required:
+                - items
+                - pagination
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/DocumentSummary"
+                pagination:
+                    $ref: "#/components/schemas/PaginationMeta"
+
+        DocumentVersion:
+            type: object
+            required:
+                - version
+                - content_hash
+                - article_count
+                - clause_count
+                - point_count
+                - created_at
+            properties:
+                version:
+                    type: integer
+                    minimum: 1
+                content_hash:
+                    type: string
+                article_count:
+                    type: integer
+                    minimum: 0
+                clause_count:
+                    type: integer
+                    minimum: 0
+                point_count:
+                    type: integer
+                    minimum: 0
+                change_note:
+                    type:
+                        - string
+                        - "null"
+                created_at:
+                    type: string
+                    format: date-time
+
+        DocumentVersionListResponse:
+            type: object
+            required:
+                - document_id
+                - items
+            properties:
+                document_id:
+                    type: string
+                    format: uuid
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/DocumentVersion"

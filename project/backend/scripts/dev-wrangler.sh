@@ -7,10 +7,8 @@ mkdir -p "$STATE_DIR"
 
 "$ROOT_DIR/scripts/migrate-local.sh"
 
-echo "Starting LexIDE SOA Week-13 3-Worker stack on http://localhost:8080 ..."
+echo "Starting lexide-backend Worker on http://localhost:8080 ..."
 exec npx wrangler dev \
     --port 8080 \
     --persist-to "$STATE_DIR" \
-    -c "$ROOT_DIR/services/gateway/wrangler.jsonc" \
-    -c "$ROOT_DIR/services/identity-service/wrangler.jsonc" \
-    -c "$ROOT_DIR/services/library-service/wrangler.jsonc"
+    --config "$ROOT_DIR/wrangler.jsonc"

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STATE_DIR="$(mktemp -d /tmp/lexide-soa-e2e.XXXXXX)"
-LOG_FILE="$(mktemp /tmp/lexide-soa-wrangler.XXXXXX.log)"
+STATE_DIR="$(mktemp -d /tmp/lexide-backend-e2e.XXXXXX)"
+LOG_FILE="$(mktemp /tmp/lexide-backend-wrangler.XXXXXX.log)"
 PORT="${E2E_PORT:-8080}"
 BASE="http://127.0.0.1:${PORT}"
 
@@ -27,13 +27,11 @@ export WRANGLER_STATE_DIR="$STATE_DIR"
 npx wrangler dev \
     --port "$PORT" \
     --persist-to "$STATE_DIR" \
-    -c "$ROOT_DIR/services/gateway/wrangler.jsonc" \
-    -c "$ROOT_DIR/services/identity-service/wrangler.jsonc" \
-    -c "$ROOT_DIR/services/library-service/wrangler.jsonc" \
+    --config "$ROOT_DIR/wrangler.jsonc" \
     >"$LOG_FILE" 2>&1 &
 WRANGLER_PID=$!
 
-echo "Waiting for Wrangler 3-Worker gateway on $BASE ..."
+echo "Waiting for lexide-backend Worker on $BASE ..."
 for _ in $(seq 1 45); do
     if curl -sf "$BASE/healthz" >/dev/null 2>&1; then
         break
@@ -44,8 +42,8 @@ done
 curl -sf "$BASE/healthz" | grep -q '"status":"ok"'
 READY_JSON="$(curl -sf "$BASE/ready")"
 echo "Ready: $READY_JSON"
-echo "$READY_JSON" | grep -q '"identity_jwks":"ok"'
-echo "$READY_JSON" | grep -q '"library":"ok"'
+echo "$READY_JSON" | grep -q '"db":"ok"'
+echo "$READY_JSON" | grep -q '"jwks":"ok"'
 
 # 1. Register with Idempotency-Key + replay + conflict
 REG_RES="$(curl -sf -X POST "$BASE/api/v1/auth/register" \
@@ -66,11 +64,10 @@ CONFLICT_STATUS="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE/api/v1/
     -d '{"email":"other@lexide.vn","password":"Password123!","full_name":"Other"}')"
 [[ "$CONFLICT_STATUS" == "409" ]]
 
-# 2. Login + Refresh rotation
+# 2. Login + Refresh rotation + /me
 LOGIN_RES="$(curl -sf -X POST "$BASE/api/v1/auth/login" \
     -H "content-type: application/json" \
     -d '{"email":"e2e@lexide.vn","password":"Password123!"}')"
-ACCESS_TOKEN="$(echo "$LOGIN_RES" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.access_token);')"
 REFRESH_TOKEN="$(echo "$LOGIN_RES" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.refresh_token);')"
 
 ROTATE_RES="$(curl -sf -X POST "$BASE/api/v1/auth/refresh" \
@@ -84,11 +81,14 @@ OLD_REFRESH_STATUS="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE/api/
     -d "{\"refresh_token\":\"$REFRESH_TOKEN\"}")"
 [[ "$OLD_REFRESH_STATUS" == "401" ]]
 
+curl -sf "$BASE/api/v1/auth/me" \
+    -H "authorization: Bearer $NEW_ACCESS" | grep -q '"email":"e2e@lexide.vn"'
+
 # 3. Create workspace
 WS_RES="$(curl -sf -X POST "$BASE/api/v1/workspaces" \
     -H "content-type: application/json" \
     -H "authorization: Bearer $NEW_ACCESS" \
-    -d '{"name":"E2E Week-13 Workspace"}')"
+    -d '{"name":"E2E Workspace"}')"
 WS_ID="$(echo "$WS_RES" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.id);')"
 
 # 4. Upload CORPUS + create DRAFT + update v2 + check outline & versions
@@ -125,4 +125,4 @@ UNAUTH_STATUS="$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/v1/documents"
 INTERNAL_STATUS="$(curl -s -o /dev/null -w "%{http_code}" "$BASE/internal/v1/documents")"
 [[ "$INTERNAL_STATUS" == "404" ]]
 
-echo "ALL WEEK-13 3-WORKER WRANGLER E2E CHECKS PASSED!"
+echo "ALL BACKEND WORKER E2E CHECKS PASSED!"

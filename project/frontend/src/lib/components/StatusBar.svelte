@@ -8,12 +8,12 @@
         <span class="status-item gateway" class:online={ide.gatewayStatus === "online"}>
             {#if ide.gatewayStatus === "online"}
                 <Wifi size={12} />
-                <span>Gateway: Online</span>
+                <span>Backend: Online</span>
             {:else if ide.gatewayStatus === "offline"}
                 <WifiOff size={12} />
-                <span>Gateway: Offline</span>
+                <span>Backend: Offline</span>
             {:else}
-                <span>Gateway: Checking…</span>
+                <span>Backend: Checking…</span>
             {/if}
         </span>
         <span class="status-item">{ide.statusMessage}</span>

@@ -66,7 +66,7 @@ export class ApiClient {
                 type: "about:blank",
                 title: "Network Error",
                 status: 0,
-                detail: err instanceof Error ? err.message : "Failed to connect to Gateway",
+                detail: err instanceof Error ? err.message : "Failed to connect to Backend API",
             };
             this.emitLog(method, path, 0, durationMs, "-", problem.detail ?? problem.title, problem);
             return { ok: false, status: 0, data: null, problem };

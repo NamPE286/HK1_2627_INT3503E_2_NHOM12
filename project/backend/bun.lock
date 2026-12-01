@@ -4,51 +4,22 @@
   "workspaces": {
     "": {
       "name": "lexide-soa-linter",
-      "devDependencies": {
-        "@cloudflare/workers-types": "^4.20260301.0",
-        "ajv": "^8.17.1",
-        "ajv-formats": "^3.0.1",
-        "hono": "^4.7.5",
-        "js-yaml": "^4.1.0",
-        "typescript": "^5.8.2",
-        "wrangler": "^4.130.0",
-      },
-    },
-    "services/gateway": {
-      "name": "gateway",
-      "version": "1.0.0",
-      "dependencies": {
-        "hono": "^4.7.5",
-        "jose": "^6.0.0",
-      },
-    },
-    "services/identity-service": {
-      "name": "identity-service",
-      "version": "1.0.0",
-      "dependencies": {
-        "@hono/zod-validator": "^0.4.3",
-        "hono": "^4.7.5",
-        "jose": "^6.0.0",
-        "uuid": "^11.1.0",
-        "zod": "^3.24.2",
-      },
-      "devDependencies": {
-        "@cloudflare/workers-types": "^4.20260301.0",
-      },
-    },
-    "services/library-service": {
-      "name": "library-service",
-      "version": "1.0.0",
       "dependencies": {
         "@hono/zod-validator": "^0.4.3",
         "fast-xml-parser": "^4.5.3",
         "fflate": "^0.8.2",
         "hono": "^4.7.5",
+        "jose": "^6.0.0",
         "uuid": "^11.1.0",
         "zod": "^3.24.2",
       },
       "devDependencies": {
         "@cloudflare/workers-types": "^4.20260301.0",
+        "ajv": "^8.17.1",
+        "ajv-formats": "^3.0.1",
+        "js-yaml": "^4.1.0",
+        "typescript": "^5.8.2",
+        "wrangler": "^4.130.0",
       },
     },
   },
@@ -271,8 +242,6 @@
 
     "function-bind": ["function-bind@1.1.2", "", {}, "sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA=="],
 
-    "gateway": ["gateway@workspace:services/gateway"],
-
     "get-intrinsic": ["get-intrinsic@1.3.0", "", { "dependencies": { "call-bind-apply-helpers": "^1.0.2", "es-define-property": "^1.0.1", "es-errors": "^1.3.0", "es-object-atoms": "^1.1.1", "function-bind": "^1.1.2", "get-proto": "^1.0.1", "gopd": "^1.2.0", "has-symbols": "^1.1.0", "hasown": "^2.0.2", "math-intrinsics": "^1.1.0" } }, "sha512-9fSjSaos/fRIVIp+xSJlE6lfwhES7LNtKaCBIamHsjr2na1BiABJPo0mOjjz8GJDURarmCPGqaiVg5mfjb98CQ=="],
 
     "get-proto": ["get-proto@1.0.1", "", { "dependencies": { "dunder-proto": "^1.0.1", "es-object-atoms": "^1.0.0" } }, "sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g=="],
@@ -289,8 +258,6 @@
 
     "humanize-ms": ["humanize-ms@1.2.1", "", { "dependencies": { "ms": "^2.0.0" } }, "sha512-Fl70vYtsAFb/C06PTS9dZBo7ihau+Tu/DNCk/OyHhea07S+aeMWpFFkUaXRa8fI+ScZbEI8dfSxwY7gxZ9SAVQ=="],
 
-    "identity-service": ["identity-service@workspace:services/identity-service"],
-
     "jose": ["jose@6.2.19", "", {}, "sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q=="],
 
     "js-yaml": ["js-yaml@4.3.2", "", { "dependencies": { "argparse": "^2.0.1" }, "bin": { "js-yaml": "bin/js-yaml.js" } }, "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA=="],
@@ -298,8 +265,6 @@
     "json-schema-traverse": ["json-schema-traverse@1.0.0", "", {}, "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug=="],
 
     "kleur": ["kleur@4.1.5", "", {}, "sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ=="],
-
-    "library-service": ["library-service@workspace:services/library-service"],
 
     "math-intrinsics": ["math-intrinsics@1.1.0", "", {}, "sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g=="],
 

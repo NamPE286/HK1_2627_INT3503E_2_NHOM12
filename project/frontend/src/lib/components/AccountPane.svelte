@@ -9,13 +9,13 @@
 </script>
 
 <div class="pane">
-    <div class="pane-header">ACCOUNT & GATEWAY</div>
+    <div class="pane-header">ACCOUNT & BACKEND</div>
 
     <div class="section">
-        <div class="section-title">GATEWAY</div>
+        <div class="section-title">BACKEND API</div>
         <div class="row">
             <input class="input" bind:value={ide.apiBase} placeholder="http://localhost:8080" />
-            <button class="icon-btn" onclick={updateBase} title="Check Gateway">
+            <button class="icon-btn" onclick={updateBase} title="Check Backend API">
                 <RefreshCw size={14} />
             </button>
         </div>
