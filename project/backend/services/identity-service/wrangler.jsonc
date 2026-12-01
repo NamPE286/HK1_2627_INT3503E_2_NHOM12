@@ -12,7 +12,6 @@
         }
     },
     "vars": {
-        "SERVICE_NAME": "identity-service",
         "ACCESS_TOKEN_TTL_SECONDS": "3600",
         "REFRESH_TOKEN_TTL_SECONDS": "604800"
     },
