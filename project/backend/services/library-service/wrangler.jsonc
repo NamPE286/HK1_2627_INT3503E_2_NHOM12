@@ -11,9 +11,6 @@
             "enabled": true
         }
     },
-    "vars": {
-        "SERVICE_NAME": "library-service"
-    },
     "d1_databases": [
         {
             "binding": "LIBRARY_DB",

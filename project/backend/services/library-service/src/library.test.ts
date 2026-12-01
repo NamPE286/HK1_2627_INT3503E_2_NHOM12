@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createZipArchive } from "./engine/zip";
+import { strToU8, zipSync } from "fflate";
 import { createLibraryApp, type Env } from "./index";
 
 function createTestD1(migrationSql: string): D1Database {
@@ -62,7 +62,6 @@ describe("library-service", () => {
     function setup(): { app: ReturnType<typeof createLibraryApp>; env: Env; events: Array<{ event_type: string }> } {
         const events: Array<{ event_type: string }> = [];
         const env: Env = {
-            SERVICE_NAME: "library-service",
             LIBRARY_DB: createTestD1(migrationSql),
             DOCUMENT_EVENTS_QUEUE: {
                 async send(msg: { event_type: string }) {
@@ -145,7 +144,7 @@ describe("library-service", () => {
     <w:p><w:r><w:t>1. Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với hành vi vi phạm.</w:t></w:r></w:p>
   </w:body>
 </w:document>`;
-        const zipBytes = createZipArchive([{ path: "word/document.xml", content: docxXml }]);
+        const zipBytes = new Uint8Array(zipSync({ "word/document.xml": strToU8(docxXml) }));
         const form = new FormData();
         form.append("title", "Dự thảo nhập từ DOCX");
         form.append("kind", "DRAFT");
@@ -163,5 +162,127 @@ describe("library-service", () => {
         const doc = (await res.json()) as { article_count: number; content: string };
         expect(doc.article_count).toBe(1);
         expect(doc.content).toContain("Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng");
+    });
+
+    test("parses CHAPTER/ARTICLE/CLAUSE/POINT outline numbers and titles", async () => {
+        const { app, env } = setup();
+        const res = await app.fetch(
+            new Request("http://local/api/v1/documents", {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-workspace-id": wsId },
+                body: JSON.stringify({
+                    title: "Văn bản mẫu",
+                    kind: "CORPUS",
+                    content: "Chương I\nQUY ĐỊNH CHUNG\nĐiều 1. Phạm vi\n1. Khoản một\na) Điểm a",
+                }),
+            }),
+            env,
+        );
+        expect(res.status).toBe(201);
+        const doc = (await res.json()) as {
+            outline: Array<{
+                type: string;
+                number: string;
+                title: string;
+                children: Array<{
+                    kind: string;
+                    number: string;
+                    title: string;
+                    children: Array<{
+                        kind: string;
+                        number: string;
+                        children: Array<{ kind: string; number: string }>;
+                    }>;
+                }>;
+            }>;
+        };
+        expect(doc.outline[0]!.kind).toBe("CHAPTER");
+        expect(doc.outline[0]!.number).toBe("I");
+        expect(doc.outline[0]!.title).toBe("QUY ĐỊNH CHUNG");
+        const art = doc.outline[0]!.children[0]!;
+        expect(art.kind).toBe("ARTICLE");
+        expect(art.number).toBe("1");
+        expect(art.title).toBe("Phạm vi");
+        const clause = art.children[0]!;
+        expect(clause.kind).toBe("CLAUSE");
+        expect(clause.number).toBe("1");
+        expect(clause.children[0]!.kind).toBe("POINT");
+        expect(clause.children[0]!.number).toBe("a");
+    });
+
+    test("handles DOCX <w:br/> and XML entities safely", async () => {
+        const { app, env } = setup();
+        const docxXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>Điều 1. Giá trị &amp;lt; 100</w:t><w:br/><w:t>1. Dòng mới</w:t></w:r></w:p>
+  </w:body>
+</w:document>`;
+        const zipBytes = new Uint8Array(zipSync({ "word/document.xml": strToU8(docxXml) }));
+        const form = new FormData();
+        form.append("title", "DOCX Entities");
+        form.append("kind", "DRAFT");
+        form.append("file", new File([zipBytes], "entities.docx"));
+
+        const res = await app.fetch(
+            new Request("http://local/api/v1/documents/import", {
+                method: "POST",
+                headers: { "x-workspace-id": wsId },
+                body: form,
+            }),
+            env,
+        );
+        expect(res.status).toBe(201);
+        const doc = (await res.json()) as { content: string };
+        expect(doc.content).toContain("Điều 1. Giá trị &lt; 100\n1. Dòng mới");
+    });
+
+    test("supports idempotency replay and 409 conflict", async () => {
+        const { app, env } = setup();
+        const payload = { title: "Idem Doc", kind: "CORPUS", content: "Điều 1. Nội dung" };
+        const first = await app.fetch(
+            new Request("http://local/api/v1/documents", {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-workspace-id": wsId, "idempotency-key": "k-1" },
+                body: JSON.stringify(payload),
+            }),
+            env,
+        );
+        expect(first.status).toBe(201);
+        const firstBody = (await first.json()) as { id: string };
+
+        const replay = await app.fetch(
+            new Request("http://local/api/v1/documents", {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-workspace-id": wsId, "idempotency-key": "k-1" },
+                body: JSON.stringify(payload),
+            }),
+            env,
+        );
+        expect(replay.status).toBe(201);
+        expect(((await replay.json()) as { id: string }).id).toBe(firstBody.id);
+
+        const conflict = await app.fetch(
+            new Request("http://local/api/v1/documents", {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-workspace-id": wsId, "idempotency-key": "k-1" },
+                body: JSON.stringify({ ...payload, title: "Different Title" }),
+            }),
+            env,
+        );
+        expect(conflict.status).toBe(409);
+    });
+
+    test("returns 400 on Zod validation failure", async () => {
+        const { app, env } = setup();
+        const res = await app.fetch(
+            new Request("http://local/api/v1/documents", {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-workspace-id": wsId },
+                body: JSON.stringify({ title: "", kind: "INVALID", content: "" }),
+            }),
+            env,
+        );
+        expect(res.status).toBe(400);
     });
 });

@@ -38,12 +38,13 @@ CREATE TABLE IF NOT EXISTS document_versions (
 );
 
 CREATE TABLE IF NOT EXISTS idempotency_keys (
-    idem_key TEXT PRIMARY KEY,
+    idem_key TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
     payload_hash TEXT NOT NULL,
     status_code INTEGER NOT NULL,
     response_body TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, idem_key)
 );
 
 CREATE TABLE IF NOT EXISTS outbox_events (

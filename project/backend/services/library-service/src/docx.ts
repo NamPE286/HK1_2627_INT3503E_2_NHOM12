@@ -1,51 +1,93 @@
-import { unzipArchive } from "./engine/zip";
+import { XMLParser } from "fast-xml-parser";
+import { strFromU8, unzipSync } from "fflate";
 
-function decodeXmlEntities(text: string): string {
-    return text
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&quot;/g, "\"")
-        .replace(/&apos;/g, "'")
-        .replace(/&#(\d+);/g, (_m, dec: string) => String.fromCodePoint(Number(dec)))
-        .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)));
+const MAX_DOCX_XML_BYTES = 10 * 1024 * 1024; // 10 MB uncompressed XML guard
+
+const xmlParser = new XMLParser({
+    preserveOrder: true,
+    ignoreAttributes: false,
+    trimValues: false,
+    parseTagValue: false,
+});
+
+type OrderedXmlNode = Record<string, unknown>;
+
+function collectParagraphText(nodes: unknown, out: string[]): void {
+    if (!Array.isArray(nodes)) {
+        return;
+    }
+    for (const item of nodes) {
+        if (!item || typeof item !== "object") {
+            continue;
+        }
+        const entry = item as OrderedXmlNode;
+        if ("#text" in entry && typeof entry["#text"] === "string") {
+            out.push(entry["#text"]);
+            continue;
+        }
+        if ("w:br" in entry || "w:cr" in entry) {
+            out.push("\n");
+            continue;
+        }
+        if ("w:tab" in entry) {
+            out.push("\t");
+            continue;
+        }
+        for (const [key, value] of Object.entries(entry)) {
+            if (key !== ":@" && Array.isArray(value)) {
+                collectParagraphText(value, out);
+            }
+        }
+    }
 }
 
-export async function extractTextFromDocx(bytes: Uint8Array): Promise<string> {
-    const entries = await unzipArchive(bytes);
-    const docEntry = entries.find((e) => e.path === "word/document.xml");
-    if (!docEntry) {
-        throw new Error("Invalid .docx archive: missing word/document.xml.");
+function findParagraphs(nodes: unknown, paragraphs: string[]): void {
+    if (!Array.isArray(nodes)) {
+        return;
     }
+    for (const item of nodes) {
+        if (!item || typeof item !== "object") {
+            continue;
+        }
+        const entry = item as OrderedXmlNode;
+        if ("w:p" in entry) {
+            const chunks: string[] = [];
+            collectParagraphText(entry["w:p"], chunks);
+            const text = chunks.join("").replace(/\r\n?/g, "\n").trim();
+            if (text) {
+                paragraphs.push(text);
+            }
+            continue;
+        }
+        for (const [key, value] of Object.entries(entry)) {
+            if (key !== ":@" && Array.isArray(value)) {
+                findParagraphs(value, paragraphs);
+            }
+        }
+    }
+}
 
-    const xml = new TextDecoder("utf-8").decode(docEntry.bytes);
+export function extractDocxText(bytes: Uint8Array): string {
+    const files = unzipSync(bytes, {
+        filter: (file) => file.name === "word/document.xml" && file.originalSize <= MAX_DOCX_XML_BYTES,
+    });
+    const docXml = files["word/document.xml"];
+    if (!docXml) {
+        throw new Error("DOCX archive is missing word/document.xml or exceeds size limit.");
+    }
+    const parsed = xmlParser.parse(strFromU8(docXml)) as unknown;
     const paragraphs: string[] = [];
-    const pRegex = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g;
-
-    for (const match of xml.matchAll(pRegex)) {
-        const inner = match[1] ?? "";
-        const withBreaks = inner.replace(/<w:br\b[^>]*\/>/g, "\n").replace(/<w:tab\b[^>]*\/>/g, "\t");
-        const runs: string[] = [];
-        const tRegex = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g;
-        for (const tMatch of withBreaks.matchAll(tRegex)) {
-            runs.push(decodeXmlEntities(tMatch[1] ?? ""));
-        }
-        const line = runs.join("").trimEnd();
-        if (line.length > 0) {
-            paragraphs.push(line);
-        }
-    }
-
-    return paragraphs.join("\n").trim();
+    findParagraphs(parsed, paragraphs);
+    return paragraphs.join("\n");
 }
 
-export async function extractTextFromUploadedFile(filename: string, bytes: Uint8Array): Promise<string> {
-    const lower = filename.toLowerCase();
-    if (lower.endsWith(".docx")) {
-        return extractTextFromDocx(bytes);
+export async function extractUploadedDocumentText(file: File): Promise<string> {
+    const name = file.name.toLowerCase();
+    if (name.endsWith(".txt")) {
+        return await file.text();
     }
-    if (lower.endsWith(".txt") || lower.endsWith(".md")) {
-        return new TextDecoder("utf-8").decode(bytes).replace(/\r\n/g, "\n").trim();
+    if (name.endsWith(".docx")) {
+        return extractDocxText(new Uint8Array(await file.arrayBuffer()));
     }
-    throw new Error("Unsupported file format. Only .txt and .docx files are accepted.");
+    throw new Error("Unsupported file format. Only .txt and .docx are accepted.");
 }
