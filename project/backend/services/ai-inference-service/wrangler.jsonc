@@ -1,0 +1,60 @@
+{
+    "$schema": "../../node_modules/wrangler/config-schema.json",
+    "name": "lexide-soa-ai-inference",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-04-01",
+    "workers_dev": false,
+    "preview_urls": false,
+    "observability": {
+        "enabled": true,
+        "traces": {
+            "enabled": true
+        }
+    },
+    "vars": {
+        "SERVICE_NAME": "ai-inference-service",
+        "AI_MODE": "mock",
+        "AI_MODEL": "gemini-3.5-flash-lite",
+        "AI_DECISION_MODEL": "gemini-decision-1",
+        "AI_PROMPT_VERSION": "v1.0",
+        "AI_CIRCUIT_FAILURE_THRESHOLD": "3",
+        "AI_CIRCUIT_RESET_SECONDS": "30",
+        "AI_DAILY_TOKEN_LIMIT": "500000",
+        "AI_TIMEOUT_MS": "20000",
+        "AI_MAX_RETRIES": "2"
+    },
+    "d1_databases": [
+        {
+            "binding": "AI_DB",
+            "database_name": "lexide-soa-ai-db",
+            "database_id": "c625056a-254d-466d-8bed-812181aa0010",
+            "migrations_dir": "migrations"
+        }
+    ],
+    "kv_namespaces": [
+        {
+            "binding": "AI_CACHE",
+            "id": "49cb4f617428486abbaa8c7a7a1b288f"
+        }
+    ],
+    "queues": {
+        "producers": [
+            {
+                "binding": "AI_FINDINGS_QUEUE",
+                "queue": "lexide-soa-ai-findings-proposed"
+            },
+            {
+                "binding": "ANALYSIS_RESULTS_QUEUE",
+                "queue": "lexide-soa-analysis-results"
+            }
+        ],
+        "consumers": [
+            {
+                "queue": "lexide-soa-analysis-requested",
+                "max_batch_size": 5,
+                "max_batch_timeout": 1,
+                "dead_letter_queue": "lexide-soa-analysis-requested-dlq"
+            }
+        ]
+    }
+}
