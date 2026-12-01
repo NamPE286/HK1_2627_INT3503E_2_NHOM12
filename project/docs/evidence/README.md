@@ -1,20 +1,30 @@
-# Bằng chứng kiểm thử toàn bộ API trên Local (`wrangler dev`)
+# Bằng chứng kiểm thử toàn bộ API trên Local (`Terminal.app` + `wrangler dev`)
 
-Thư mục này dùng để lưu ảnh chụp màn hình thật từ **Terminal.app** hoặc **Postman** khi chạy toàn bộ 44 requests (22 endpoints Backend `http://localhost:8080`, Frontend `/config.json` `http://localhost:8788`, bảo mật & cleanup) trên local.
+Toàn bộ **44 requests / 94 assertions** (bao phủ 22 endpoints Backend `http://localhost:8080`, Frontend `/config.json` `http://localhost:8788`, các case bảo mật 400/401/403/404/409 và cleanup) đã chạy thật trên **Cloudflare Workers local (`wrangler dev`) + D1 local** và chụp trực tiếp từ cửa sổ **macOS `Terminal.app` thật**.
 
-## Cách 1: Chạy 1 lệnh trong `Terminal.app` thật và chụp màn hình
+## Kết quả Newman Local
+- **Requests**: `44 executed / 0 failed`
+- **Assertions**: `94 executed / 0 failed`
+- **Total duration**: `714ms` (`avg: 5ms`, `min: 3ms`, `max: 16ms`)
+
+## Ảnh chụp màn hình `Terminal.app` thật
+
+### 1. System & Auth (`01. System & Health` + `02. Auth`)
+![Terminal.app — System & Auth](./01-terminal-system-auth-part1.png)
+
+### 2. Auth Rotation & Workspaces (`02. Auth` + `03. Workspaces`)
+![Terminal.app — Auth & Workspaces](./02-terminal-auth-workspaces.png)
+
+### 3. Documents (`04. Documents (Library)`)
+![Terminal.app — Documents](./03-terminal-documents.png)
+
+### 4. Security Probes, Cleanup & Newman Summary
+![Terminal.app — Security, Cleanup & Summary](./04-terminal-security-cleanup-summary.png)
+
+### 5. Phản hồi JSON thật từ Local D1 (`curl`)
+![Terminal.app — Real curl JSON](./05-terminal-curl-local-json.png)
+
+## Lệnh chạy lại trên Local
 ```bash
 ./project/scripts/run-local-evidence.sh
 ```
-Script sẽ tự động migrate D1 local, khởi động 2 local Workers (`:8080` & `:8788`), chạy toàn bộ 44 requests qua Newman với màu terminal thật, rồi dọn dẹp process khi xong. Chụp cửa sổ `Terminal.app` (`Cmd+Shift+4` → `Space`) và lưu vào `project/docs/evidence/`.
-
-## Cách 2: Chạy bằng Postman Collection Runner
-1. Mở terminal 1 & 2 để chạy 2 local Workers:
-   ```bash
-   cd project/backend && bun run dev
-   cd project/frontend && bun run dev:worker
-   ```
-2. Import vào Postman:
-   - Collection: [`project/postman/lexide-backend.postman_collection.json`](../../postman/lexide-backend.postman_collection.json)
-   - Environment: [`project/postman/lexide-local.postman_environment.json`](../../postman/lexide-local.postman_environment.json)
-3. Chọn environment **LexIDE Local (Wrangler Dev)** → bấm **Run collection** và chụp ảnh kết quả vào `project/docs/evidence/`.
