@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LexIDE SOA — Quản lý Văn bản Luật &amp; Workspace (Tuần 13)</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --border: #334155;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --err: #f87171;
+            --warn: #fbbf24;
+            --ok: #34d399;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+        header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        header h1 { margin: 0; font-size: 1.15rem; }
+        .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--border); }
+        .badge-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); border-color: var(--ok); }
+        .badge-info { background: rgba(56, 189, 248, 0.16); color: var(--accent); border-color: var(--accent); }
+        main { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; padding: 18px 24px; max-width: 1440px; margin: 0 auto; }
+        @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+        .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+        textarea { width: 100%; min-height: 280px; background: #0b1220; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: ui-monospace, monospace; font-size: 0.9rem; resize: vertical; }
+        .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+        input, select { background: #0b1220; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.85rem; }
+        button { background: var(--accent); color: #082f49; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+        button.secondary { background: #334155; color: var(--text); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .notice { margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(56, 189, 248, 0.12); border: 1px solid var(--accent); color: #bae6fd; font-size: 0.85rem; }
+        .doc-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: #0f172a; cursor: pointer; }
+        .doc-item:hover { border-color: var(--accent); }
+        pre { background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.8rem; overflow-x: auto; max-height: 220px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>LexIDE SOA Linter — Quản lý Văn bản Luật &amp; Workspace (Tuần 13 Core)</h1>
+    <div>
+        <span id="gatewayBadge" class="badge">GATEWAY: CHƯA KIỂM TRA</span>
+        <span class="badge badge-info">Tuần 14: Rule Engine &amp; AI Pipeline (đã ghim)</span>
+    </div>
+</header>
+<main>
+    <section class="card">
+        <h3 style="margin-top:0">1. Gateway API, Phiên làm việc &amp; Soạn văn bản</h3>
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+            <label style="font-size:0.82rem; color:var(--muted);">API Gateway:</label>
+            <input id="apiBase" style="flex:1; min-width:240px;" value="http://localhost:8080" />
+        </div>
+        <div class="row" style="margin-top:0; margin-bottom:10px;">
+            <input id="email" value="demo@lexide.vn" placeholder="Email" />
+            <input id="password" type="password" value="Password123!" placeholder="Mật khẩu" />
+            <button class="secondary" id="authBtn">Đăng ký / Đăng nhập &amp; Tạo Workspace</button>
+            <span id="sessionInfo" style="font-size:0.8rem; color:var(--muted);">Chưa đăng nhập</span>
+        </div>
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+            <input id="docTitle" style="flex:1;" value="Dự thảo Nghị định xử phạt giao thông" placeholder="Tiêu đề văn bản" />
+            <select id="docKind">
+                <option value="DRAFT">DRAFT (Dự thảo)</option>
+                <option value="CORPUS">CORPUS (Văn bản nền)</option>
+            </select>
+        </div>
+        <textarea id="draftInput">Chương I. QUY ĐỊNH CHUNG
+
+Điều 1. Phạm vi điều chỉnh
+1. Nghị định này quy định về hành vi vi phạm hành chính trong lĩnh vực giao thông đường bộ.
+2. Mức phạt tiền tối đa đối với cá nhân là 75.000.000 đồng.
+
+Điều 2. Đối tượng áp dụng
+1. Cá nhân, tổ chức có hành vi vi phạm hành chính.</textarea>
+        <div class="row">
+            <button id="createDocBtn">Lưu văn bản mới (v1)</button>
+            <button class="secondary" id="updateDocBtn" disabled>Cập nhật văn bản (tăng version)</button>
+            <button class="secondary" id="refreshDocsBtn">Tải danh sách</button>
+        </div>
+    </section>
+
+    <section class="card">
+        <h3 style="margin-top:0">2. Danh sách văn bản, Cấu trúc Chương/Điều/Khoản &amp; Phiên bản</h3>
+        <div class="notice">
+            Phạm vi Tuần 13: <strong>Gateway</strong> + <strong>Identity Service</strong> (RS256 JWKS, Workspace) + <strong>Library Service</strong> (CRUD, Version, Parser).
+            Phần <em>Rule Engine</em>, <em>Analysis Orchestrator</em> và <em>AI Inference</em> được ghim sang Tuần 14 (nhánh <code>feat/week2-rule-ai-pipeline</code>).
+        </div>
+        <div id="docList"><p style="color:var(--muted)">Đăng nhập và lưu văn bản để xem danh sách.</p></div>
+        <h4 style="margin-bottom:6px;">Cấu trúc &amp; Lịch sử phiên bản (văn bản đang chọn)</h4>
+        <pre id="outlineOutput">Chưa chọn văn bản.</pre>
+    </section>
+</main>
+<script>
+    let token = "";
+    let workspaceId = "";
+    let selectedDocId = "";
+
+    const apiBaseInput = document.getElementById("apiBase");
+    const sessionInfo = document.getElementById("sessionInfo");
+    const gatewayBadge = document.getElementById("gatewayBadge");
+    const docListEl = document.getElementById("docList");
+    const outlineOutputEl = document.getElementById("outlineOutput");
+    const updateDocBtn = document.getElementById("updateDocBtn");
+
+    function apiUrl(path) {
+        return `${apiBaseInput.value.replace(/\/+$/, "")}${path}`;
+    }
+
+    async function loadConfig() {
+        try {
+            const res = await fetch("/config.json");
+            if (res.ok) {
+                const cfg = await res.json();
+                if (cfg.api_base_url) apiBaseInput.value = cfg.api_base_url;
+            }
+        } catch {}
+    }
+
+    document.getElementById("authBtn").addEventListener("click", async () => {
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value;
+        await fetch(apiUrl("/api/v1/auth/register"), {
+            method: "POST",
+            headers: { "content-type": "application/json", "idempotency-key": `reg-${email}` },
+            body: JSON.stringify({ email, password, full_name: "Demo User" }),
+        });
+        const loginRes = await fetch(apiUrl("/api/v1/auth/login"), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email, password }),
+        });
+        if (!loginRes.ok) {
+            sessionInfo.textContent = "Đăng nhập thất bại";
+            return;
+        }
+        const loginData = await loginRes.json();
+        token = loginData.access_token;
+
+        const wsRes = await fetch(apiUrl("/api/v1/workspaces"), {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+            body: JSON.stringify({ name: "Workspace Tuần 13" }),
+        });
+        const wsData = await wsRes.json();
+        workspaceId = wsData.id;
+        gatewayBadge.textContent = "GATEWAY: ONLINE";
+        gatewayBadge.className = "badge badge-ok";
+        sessionInfo.textContent = `Đã đăng nhập | WS: ${workspaceId.slice(0, 8)}...`;
+        await loadDocuments();
+    });
+
+    async function loadDocuments() {
+        if (!token || !workspaceId) return;
+        const res = await fetch(apiUrl("/api/v1/documents"), {
+            headers: { authorization: `Bearer ${token}`, "x-workspace-id": workspaceId },
+        });
+        const data = await res.json();
+        const items = data.items || [];
+        if (items.length === 0) {
+            docListEl.innerHTML = '<p style="color:var(--muted)">Chưa có văn bản nào trong workspace.</p>';
+            return;
+        }
+        docListEl.innerHTML = items.map((d) => `
+            <div class="doc-item" data-id="${d.id}">
+                <strong>${d.title}</strong> <span class="badge">${d.kind}</span> <span class="badge">v${d.version}</span>
+            </div>
+        `).join("");
+        docListEl.querySelectorAll(".doc-item").forEach((el) => {
+            el.addEventListener("click", () => selectDocument(el.getAttribute("data-id")));
+        });
+    }
+
+    async function selectDocument(docId) {
+        selectedDocId = docId;
+        updateDocBtn.disabled = false;
+        const [docRes, verRes] = await Promise.all([
+            fetch(apiUrl(`/api/v1/documents/${docId}`), { headers: { authorization: `Bearer ${token}`, "x-workspace-id": workspaceId } }),
+            fetch(apiUrl(`/api/v1/documents/${docId}/versions`), { headers: { authorization: `Bearer ${token}`, "x-workspace-id": workspaceId } }),
+        ]);
+        const doc = await docRes.json();
+        const versions = await verRes.json();
+        outlineOutputEl.textContent = JSON.stringify({ id: doc.id, version: doc.version, outline: doc.outline, versions: versions.items }, null, 2);
+    }
+
+    document.getElementById("createDocBtn").addEventListener("click", async () => {
+        if (!token || !workspaceId) return alert("Hãy đăng nhập trước.");
+        const res = await fetch(apiUrl("/api/v1/documents"), {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "x-workspace-id": workspaceId },
+            body: JSON.stringify({
+                title: document.getElementById("docTitle").value.trim(),
+                kind: document.getElementById("docKind").value,
+                content: document.getElementById("draftInput").value,
+            }),
+        });
+        const doc = await res.json();
+        await loadDocuments();
+        if (doc.id) await selectDocument(doc.id);
+    });
+
+    updateDocBtn.addEventListener("click", async () => {
+        if (!selectedDocId) return;
+        await fetch(apiUrl(`/api/v1/documents/${selectedDocId}`), {
+            method: "PUT",
+            headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "x-workspace-id": workspaceId },
+            body: JSON.stringify({
+                title: document.getElementById("docTitle").value.trim(),
+                content: document.getElementById("draftInput").value,
+            }),
+        });
+        await loadDocuments();
+        await selectDocument(selectedDocId);
+    });
+
+    document.getElementById("refreshDocsBtn").addEventListener("click", loadDocuments);
+    loadConfig();
+</script>
+</body>
+</html>
