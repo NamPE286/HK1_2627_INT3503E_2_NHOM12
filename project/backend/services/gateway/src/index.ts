@@ -9,6 +9,7 @@ export interface Env {
     GATEWAY_KV: KVNamespace;
     IDENTITY: Fetcher;
     LIBRARY: Fetcher;
+    ORCHESTRATOR: Fetcher;
 }
 
 interface JwkKey {
@@ -298,6 +299,8 @@ export function createGatewayApp(): Hono<{ Bindings: Env }> {
             checks.identity_jwks = keys.length > 0 ? "ok" : "empty";
             const libRes = await c.env.LIBRARY.fetch("http://library-service/healthz", { headers: { "x-correlation-id": correlationId } });
             checks.library = libRes.ok ? "ok" : "degraded";
+            const orchRes = await c.env.ORCHESTRATOR.fetch("http://analysis-orchestrator/healthz", { headers: { "x-correlation-id": correlationId } });
+            checks.orchestrator = orchRes.ok ? "ok" : "degraded";
             return c.json({ status: "ready", service: "gateway", checks });
         } catch (err) {
             return problemResponse(c, 503, "not-ready", "Service Unavailable", err instanceof Error ? err.message : "Downstream check failed");
@@ -378,6 +381,24 @@ export function createGatewayApp(): Hono<{ Bindings: Env }> {
             return auth;
         }
         return proxyToBinding(c, c.env.LIBRARY, "library-service", correlationId, auth);
+    });
+
+    // Lint routes -> analysis-orchestrator
+    app.all("/api/v1/lint", async (c) => {
+        const correlationId = getCorrelationId(c);
+        const auth = await verifyWorkspaceAccess(c, correlationId);
+        if (auth instanceof Response) {
+            return auth;
+        }
+        return proxyToBinding(c, c.env.ORCHESTRATOR, "analysis-orchestrator", correlationId, auth);
+    });
+    app.all("/api/v1/lint/*", async (c) => {
+        const correlationId = getCorrelationId(c);
+        const auth = await verifyWorkspaceAccess(c, correlationId);
+        if (auth instanceof Response) {
+            return auth;
+        }
+        return proxyToBinding(c, c.env.ORCHESTRATOR, "analysis-orchestrator", correlationId, auth);
     });
 
     app.notFound((c) => problemResponse(c, 404, "not-found", "Not Found", `No gateway route matches ${new URL(c.req.url).pathname}.`));

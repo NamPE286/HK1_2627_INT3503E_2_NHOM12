@@ -5,9 +5,11 @@ import { describe, expect, test } from "bun:test";
 import yaml from "js-yaml";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createOrchestratorApp } from "../services/analysis-orchestrator/src/index";
 import { createGatewayApp } from "../services/gateway/src/index";
 import { createIdentityApp } from "../services/identity-service/src/index";
 import { createLibraryApp } from "../services/library-service/src/index";
+import { createRuleEngineApp } from "../services/rule-engine-service/src/index";
 
 function createTestD1(migrationSql: string): D1Database {
     const db = new Database(":memory:");
@@ -134,7 +136,7 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
     const rootDir = join(import.meta.dir, "..");
     const assertMatches = createOpenApiValidator(join(rootDir, "contracts/openapi/gateway.yaml"));
 
-    test("real responses across gateway -> identity -> library strictly conform to gateway.yaml", async () => {
+    test("real responses across gateway -> identity -> library -> rule-engine -> orchestrator strictly conform to gateway.yaml", async () => {
         const identityApp = createIdentityApp();
         const identityEnv = {
             IDENTITY_DB: createTestD1(readFileSync(join(rootDir, "services/identity-service/migrations/0001_init.sql"), "utf8")),
@@ -148,12 +150,29 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
             DOCUMENT_EVENTS_QUEUE: { async send() {}, async sendBatch() {} } as unknown as Queue<never>,
         };
 
+        const ruleEngineApp = createRuleEngineApp();
+        const ruleEngineEnv = {
+            CORPUS_CACHE: createMemoryKv(),
+            LIBRARY: { fetch: (req: RequestInfo | URL, init?: RequestInit) => libraryApp.fetch(new Request(req, init), libraryEnv) } as unknown as Fetcher,
+            ANALYSIS_RESULTS_QUEUE: { async send() {}, async sendBatch() {} } as unknown as Queue<never>,
+        };
+
+        const orchestratorApp = createOrchestratorApp();
+        const orchestratorEnv = {
+            ANALYSIS_DB: createTestD1(readFileSync(join(rootDir, "services/analysis-orchestrator/migrations/0001_init.sql"), "utf8")),
+            RULE_ENGINE: { fetch: (req: RequestInfo | URL, init?: RequestInit) => ruleEngineApp.fetch(new Request(req, init), ruleEngineEnv) } as unknown as Fetcher,
+            LIBRARY: { fetch: (req: RequestInfo | URL, init?: RequestInit) => libraryApp.fetch(new Request(req, init), libraryEnv) } as unknown as Fetcher,
+            ANALYSIS_REQUESTED_QUEUE: { async send() {}, async sendBatch() {} } as unknown as Queue<never>,
+            ANALYSIS_COMPLETED_QUEUE: { async send() {}, async sendBatch() {} } as unknown as Queue<never>,
+        };
+
         const gatewayApp = createGatewayApp();
         const gatewayEnv = {
             RATE_LIMIT_MAX_PER_MIN: "500",
             GATEWAY_KV: createMemoryKv(),
             IDENTITY: { fetch: (req: RequestInfo | URL, init?: RequestInit) => identityApp.fetch(new Request(req, init), identityEnv) } as unknown as Fetcher,
             LIBRARY: { fetch: (req: RequestInfo | URL, init?: RequestInit) => libraryApp.fetch(new Request(req, init), libraryEnv) } as unknown as Fetcher,
+            ORCHESTRATOR: { fetch: (req: RequestInfo | URL, init?: RequestInit) => orchestratorApp.fetch(new Request(req, init), orchestratorEnv) } as unknown as Fetcher,
         };
 
         // 1. GET /healthz
@@ -213,19 +232,34 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         const docBody = (await docRes.json()) as { id: string; version: number };
         assertMatches("/api/v1/documents", "post", "201", "application/json", docBody);
 
-        // 7. GET /api/v1/documents (200)
-        const listRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/documents", {
+        // 7. POST /api/v1/lint (201)
+        const lintRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/lint", {
+            method: "POST",
+            headers: {
+                "content-type": "application/json",
+                authorization: `Bearer ${loginBody.access_token}`,
+                "x-workspace-id": wsBody.id,
+                "idempotency-key": "contract-lint-001",
+            },
+            body: JSON.stringify({ document_id: docBody.id, version: docBody.version }),
+        }), gatewayEnv);
+        expect(lintRes.status).toBe(201);
+        const lintBody = (await lintRes.json()) as { run_id: string };
+        assertMatches("/api/v1/lint", "post", "201", "application/json", lintBody);
+
+        // 8. GET /api/v1/lint/runs (200)
+        const runsRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/lint/runs", {
             headers: {
                 authorization: `Bearer ${loginBody.access_token}`,
                 "x-workspace-id": wsBody.id,
             },
         }), gatewayEnv);
-        expect(listRes.status).toBe(200);
-        assertMatches("/api/v1/documents", "get", "200", "application/json", await listRes.json());
+        expect(runsRes.status).toBe(200);
+        assertMatches("/api/v1/lint/runs", "get", "200", "application/json", await runsRes.json());
 
-        // 8. Unauthorized 401 RFC 9457 ProblemDetails
-        const unauthRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/documents"), gatewayEnv);
+        // 9. Unauthorized 401 RFC 9457 ProblemDetails
+        const unauthRes = await gatewayApp.fetch(new Request("http://localhost:8080/api/v1/lint/runs"), gatewayEnv);
         expect(unauthRes.status).toBe(401);
-        assertMatches("/api/v1/documents", "get", "401", "application/problem+json", await unauthRes.json());
+        assertMatches("/api/v1/lint/runs", "get", "401", "application/problem+json", await unauthRes.json());
     });
 });

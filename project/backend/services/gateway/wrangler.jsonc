@@ -29,6 +29,10 @@
         {
             "binding": "LIBRARY",
             "service": "lexide-soa-library"
+        },
+        {
+            "binding": "ORCHESTRATOR",
+            "service": "lexide-soa-orchestrator"
         }
     ]
 }

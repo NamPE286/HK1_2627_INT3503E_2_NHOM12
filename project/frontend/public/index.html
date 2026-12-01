@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>LexIDE SOA — Quản lý Văn bản Luật &amp; Workspace (Tuần 13)</title>
+    <title>LexIDE SOA Linter — 3-Tier Legal Linter</title>
     <style>
         :root {
             --bg: #0f172a;
@@ -20,35 +20,48 @@
         body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
         header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
         header h1 { margin: 0; font-size: 1.15rem; }
-        .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--border); }
-        .badge-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); border-color: var(--ok); }
-        .badge-info { background: rgba(56, 189, 248, 0.16); color: var(--accent); border-color: var(--accent); }
-        main { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; padding: 18px 24px; max-width: 1440px; margin: 0 auto; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--border); }
+        .badge-proved { background: rgba(52, 211, 153, 0.16); color: var(--ok); border-color: var(--ok); }
+        .badge-refuted { background: rgba(248, 113, 113, 0.16); color: var(--err); border-color: var(--err); }
+        .badge-unverifiable { background: rgba(251, 191, 36, 0.16); color: var(--warn); border-color: var(--warn); }
+        .badge-degraded { background: rgba(251, 191, 36, 0.25); color: #fde68a; border-color: var(--warn); }
+        .badge-ai { background: rgba(56, 189, 248, 0.16); color: var(--accent); border-color: var(--accent); }
+        .badge-static { background: rgba(148, 163, 184, 0.15); color: var(--text); }
+        main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; padding: 18px 24px; max-width: 1440px; margin: 0 auto; }
         @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
         .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-        textarea { width: 100%; min-height: 280px; background: #0b1220; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: ui-monospace, monospace; font-size: 0.9rem; resize: vertical; }
-        .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-        input, select { background: #0b1220; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.85rem; }
+        textarea { width: 100%; min-height: 340px; background: #0b1220; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: ui-monospace, monospace; font-size: 0.9rem; resize: vertical; }
+        .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+        input { background: #0b1220; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.85rem; }
         button { background: var(--accent); color: #082f49; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
         button.secondary { background: #334155; color: var(--text); }
         button:disabled { opacity: 0.5; cursor: not-allowed; }
-        .notice { margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(56, 189, 248, 0.12); border: 1px solid var(--accent); color: #bae6fd; font-size: 0.85rem; }
-        .doc-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: #0f172a; cursor: pointer; }
-        .doc-item:hover { border-color: var(--accent); }
-        pre { background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.8rem; overflow-x: auto; max-height: 220px; }
+        .degraded-banner { display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(251, 191, 36, 0.14); border: 1px solid var(--warn); color: #fde68a; font-size: 0.88rem; }
+        .diag { border: 1px solid var(--border); border-left: 4px solid var(--err); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: #0f172a; }
+        .diag.warning { border-left-color: var(--warn); }
+        .diag.info { border-left-color: var(--accent); }
+        .diag-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; align-items: center; }
+        .diag h4 { margin: 4px 0; font-size: 0.95rem; }
+        .diag p { margin: 4px 0; font-size: 0.85rem; color: var(--muted); }
+        .ce { font-family: ui-monospace, monospace; font-size: 0.8rem; color: #fca5a5; margin-top: 4px; }
+        .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+        .metric-box { background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }
+        .metric-box strong { display: block; font-size: 1.2rem; }
+        .metric-box span { font-size: 0.72rem; color: var(--muted); }
+        #sseLog { font-family: ui-monospace, monospace; font-size: 0.75rem; color: var(--muted); max-height: 110px; overflow-y: auto; background: #0b1220; padding: 8px; border-radius: 6px; margin-top: 10px; }
     </style>
 </head>
 <body>
 <header>
-    <h1>LexIDE SOA Linter — Quản lý Văn bản Luật &amp; Workspace (Tuần 13 Core)</h1>
+    <h1>LexIDE SOA Linter — Kiểm lỗi văn bản luật 3 tầng (Frontend &amp; Backend tách riêng)</h1>
     <div>
-        <span id="gatewayBadge" class="badge">GATEWAY: CHƯA KIỂM TRA</span>
-        <span class="badge badge-info">Tuần 14: Rule Engine &amp; AI Pipeline (đã ghim)</span>
+        <span id="runStatusBadge" class="badge">CHƯA CHẠY</span>
+        <span id="aiStatusBadge" class="badge">AI: READY</span>
     </div>
 </header>
 <main>
     <section class="card">
-        <h3 style="margin-top:0">1. Gateway API, Phiên làm việc &amp; Soạn văn bản</h3>
+        <h3 style="margin-top:0">1. Gateway API, Phiên làm việc &amp; Dự thảo</h3>
         <div class="row" style="margin-top:0; margin-bottom:8px;">
             <label style="font-size:0.82rem; color:var(--muted);">API Gateway:</label>
             <input id="apiBase" style="flex:1; min-width:240px;" value="http://localhost:8080" />
@@ -59,163 +72,180 @@
             <button class="secondary" id="authBtn">Đăng ký / Đăng nhập &amp; Tạo Workspace</button>
             <span id="sessionInfo" style="font-size:0.8rem; color:var(--muted);">Chưa đăng nhập</span>
         </div>
-        <div class="row" style="margin-top:0; margin-bottom:8px;">
-            <input id="docTitle" style="flex:1;" value="Dự thảo Nghị định xử phạt giao thông" placeholder="Tiêu đề văn bản" />
-            <select id="docKind">
-                <option value="DRAFT">DRAFT (Dự thảo)</option>
-                <option value="CORPUS">CORPUS (Văn bản nền)</option>
-            </select>
-        </div>
-        <textarea id="draftInput">Chương I. QUY ĐỊNH CHUNG
+        <textarea id="draftInput">NGHỊ ĐỊNH QUY ĐỊNH XỬ PHẠT VI PHẠM HÀNH CHÍNH TRONG LĨNH VỰC GIAO THÔNG
 
-Điều 1. Phạm vi điều chỉnh
-1. Nghị định này quy định về hành vi vi phạm hành chính trong lĩnh vực giao thông đường bộ.
-2. Mức phạt tiền tối đa đối với cá nhân là 75.000.000 đồng.
+Điều 1. Xử phạt vi phạm tốc độ trong cùng Điều
+1. Phạt tiền từ 800.000 đồng đến 1.000.000 đồng đối với người chạy quá tốc độ quy định từ 5 km/h đến 10 km/h.
+2. Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với người chạy quá tốc độ quy định từ 15 km/h đến 20 km/h.
 
-Điều 2. Đối tượng áp dụng
-1. Cá nhân, tổ chức có hành vi vi phạm hành chính.</textarea>
+Điều 2. Khung phạt đảo ngược và dẫn chiếu lỗi
+1. Phạt tiền từ 6 triệu đồng đến 4 triệu đồng đối với hành vi vi phạm quy định tại Điều 99 của Nghị định này, trừ trường hợp đặc biệt.
+
+Điều 5. Vượt tốc độ liên điều — mức nhẹ
+1. Phạt tiền từ 1.000.000 đồng đến 2.000.000 đồng đối với hành vi chạy quá tốc độ quy định từ 5 km/h đến 10 km/h.
+
+Điều 6. Vượt tốc độ liên điều — mức nặng
+1. Phạt tiền từ 5.000.000 đồng đến 7.000.000 đồng đối với hành vi chạy quá tốc độ quy định từ 15 km/h đến 20 km/h.</textarea>
         <div class="row">
-            <button id="createDocBtn">Lưu văn bản mới (v1)</button>
-            <button class="secondary" id="updateDocBtn" disabled>Cập nhật văn bản (tăng version)</button>
-            <button class="secondary" id="refreshDocsBtn">Tải danh sách</button>
+            <button id="lintBtn" disabled>Kiểm lỗi 3 tầng (Lint)</button>
+            <span id="timingInfo" style="font-size:0.82rem; color:var(--muted);"></span>
         </div>
+        <div id="sseLog">Nhật ký luồng SSE sẽ hiển thị tại đây...</div>
     </section>
-
     <section class="card">
-        <h3 style="margin-top:0">2. Danh sách văn bản, Cấu trúc Chương/Điều/Khoản &amp; Phiên bản</h3>
-        <div class="notice">
-            Phạm vi Tuần 13: <strong>Gateway</strong> + <strong>Identity Service</strong> (RS256 JWKS, Workspace) + <strong>Library Service</strong> (CRUD, Version, Parser).
-            Phần <em>Rule Engine</em>, <em>Analysis Orchestrator</em> và <em>AI Inference</em> được ghim sang Tuần 14 (nhánh <code>feat/week2-rule-ai-pipeline</code>).
+        <h3 style="margin-top:0">2. Kết quả phân tích (Tầng 0 tức thì + AI qua SSE)</h3>
+        <div id="degradedBanner" class="degraded-banner"></div>
+        <div class="metrics">
+            <div class="metric-box"><strong id="scoreOverall">—</strong><span>Điểm tổng</span></div>
+            <div class="metric-box"><strong id="scoreLoophole">—</strong><span>Kẽ hở</span></div>
+            <div class="metric-box"><strong id="scoreLogic">—</strong><span>Logic</span></div>
+            <div class="metric-box"><strong id="diagCount">0</strong><span>Tổng lỗi</span></div>
         </div>
-        <div id="docList"><p style="color:var(--muted)">Đăng nhập và lưu văn bản để xem danh sách.</p></div>
-        <h4 style="margin-bottom:6px;">Cấu trúc &amp; Lịch sử phiên bản (văn bản đang chọn)</h4>
-        <pre id="outlineOutput">Chưa chọn văn bản.</pre>
+        <div id="diagList"><p style="color:var(--muted)">Nhấn "Đăng ký / Đăng nhập" sau đó nhấn "Kiểm lỗi 3 tầng (Lint)".</p></div>
     </section>
 </main>
 <script>
-    let token = "";
-    let workspaceId = "";
-    let selectedDocId = "";
+let accessToken = "";
+let workspaceId = "";
+const logEl = document.getElementById("sseLog");
+const apiBaseInput = document.getElementById("apiBase");
 
-    const apiBaseInput = document.getElementById("apiBase");
-    const sessionInfo = document.getElementById("sessionInfo");
-    const gatewayBadge = document.getElementById("gatewayBadge");
-    const docListEl = document.getElementById("docList");
-    const outlineOutputEl = document.getElementById("outlineOutput");
-    const updateDocBtn = document.getElementById("updateDocBtn");
+function getApiBase() {
+    return apiBaseInput.value.trim().replace(/\/+$/, "");
+}
 
-    function apiUrl(path) {
-        return `${apiBaseInput.value.replace(/\/+$/, "")}${path}`;
+function appendLog(msg) {
+    logEl.textContent = logEl.textContent + "\n[" + new Date().toLocaleTimeString() + "] " + msg;
+    logEl.scrollTop = logEl.scrollHeight;
+}
+
+fetch("/config.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((cfg) => {
+        if (cfg && cfg.api_base_url) {
+            apiBaseInput.value = cfg.api_base_url;
+            appendLog("Đã nạp API Gateway: " + cfg.api_base_url);
+        }
+    })
+    .catch(() => {});
+
+function renderRun(run) {
+    const statusBadge = document.getElementById("runStatusBadge");
+    const aiBadge = document.getElementById("aiStatusBadge");
+    const degradedBanner = document.getElementById("degradedBanner");
+    statusBadge.textContent = run.status;
+    statusBadge.className = "badge " + (run.status === "DEGRADED" ? "badge-degraded" : run.status === "COMPLETED" ? "badge-proved" : "badge-ai");
+    aiBadge.textContent = "AI: " + run.ai_status;
+    aiBadge.className = "badge " + (run.ai_status === "UNAVAILABLE" ? "badge-degraded" : "badge-ai");
+    if (run.status === "DEGRADED") {
+        degradedBanner.style.display = "block";
+        degradedBanner.textContent = "CHẾ ĐỘ LÙI (DEGRADED): Dịch vụ AI tạm thời không khả dụng (" + (run.ai_degraded_reason || "unknown") + "). Toàn bộ kết quả Tầng 0 tất định vẫn được giữ nguyên.";
+    } else {
+        degradedBanner.style.display = "none";
     }
-
-    async function loadConfig() {
-        try {
-            const res = await fetch("/config.json");
-            if (res.ok) {
-                const cfg = await res.json();
-                if (cfg.api_base_url) apiBaseInput.value = cfg.api_base_url;
-            }
-        } catch {}
+    document.getElementById("scoreOverall").textContent = run.metrics?.overall_score ?? "—";
+    document.getElementById("scoreLoophole").textContent = run.metrics?.loophole_score ?? "—";
+    document.getElementById("scoreLogic").textContent = run.metrics?.logic_score ?? "—";
+    document.getElementById("diagCount").textContent = String((run.diagnostics || []).length);
+    const list = document.getElementById("diagList");
+    list.innerHTML = "";
+    for (const d of (run.diagnostics || [])) {
+        const div = document.createElement("div");
+        div.className = "diag " + d.severity;
+        const verdictClass = d.verdict === "PROVED" ? "badge-proved" : d.verdict === "REFUTED" ? "badge-refuted" : "badge-unverifiable";
+        const srcClass = d.source === "AI" ? "badge-ai" : "badge-static";
+        div.innerHTML = '<div class="diag-meta"><span class="badge ' + srcClass + '">' + d.source + '</span><span class="badge">' + d.code + '</span>'
+            + (d.verdict ? '<span class="badge ' + verdictClass + '">' + d.verdict + '</span>' : '')
+            + (d.provision_ref ? '<span class="badge">' + d.provision_ref + '</span>' : '')
+            + (d.provenance?.model ? '<span class="badge">model: ' + d.provenance.model + '</span>' : '')
+            + '</div><h4>' + d.title + '</h4><p>' + d.message + '</p>'
+            + (d.counterexample?.summary ? '<div class="ce">Phản ví dụ: ' + d.counterexample.summary + '</div>' : '')
+            + '<p><strong>Đề xuất:</strong> ' + d.suggestion + '</p>';
+        list.appendChild(div);
     }
+}
 
-    document.getElementById("authBtn").addEventListener("click", async () => {
-        const email = document.getElementById("email").value.trim();
-        const password = document.getElementById("password").value;
-        await fetch(apiUrl("/api/v1/auth/register"), {
+document.getElementById("authBtn").addEventListener("click", async () => {
+    const base = getApiBase();
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    try {
+        await fetch(base + "/api/v1/auth/register", {
             method: "POST",
-            headers: { "content-type": "application/json", "idempotency-key": `reg-${email}` },
-            body: JSON.stringify({ email, password, full_name: "Demo User" }),
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email, password, full_name: "Demo Drafter" }),
         });
-        const loginRes = await fetch(apiUrl("/api/v1/auth/login"), {
+        const loginRes = await fetch(base + "/api/v1/auth/login", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ email, password }),
         });
-        if (!loginRes.ok) {
-            sessionInfo.textContent = "Đăng nhập thất bại";
-            return;
-        }
-        const loginData = await loginRes.json();
-        token = loginData.access_token;
-
-        const wsRes = await fetch(apiUrl("/api/v1/workspaces"), {
+        if (!loginRes.ok) throw new Error("Đăng nhập thất bại: " + loginRes.status);
+        const tokens = await loginRes.json();
+        accessToken = tokens.access_token;
+        const wsRes = await fetch(base + "/api/v1/workspaces", {
             method: "POST",
-            headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-            body: JSON.stringify({ name: "Workspace Tuần 13" }),
+            headers: { "content-type": "application/json", "authorization": "Bearer " + accessToken },
+            body: JSON.stringify({ name: "Workspace Demo " + new Date().toLocaleTimeString() }),
         });
-        const wsData = await wsRes.json();
-        workspaceId = wsData.id;
-        gatewayBadge.textContent = "GATEWAY: ONLINE";
-        gatewayBadge.className = "badge badge-ok";
-        sessionInfo.textContent = `Đã đăng nhập | WS: ${workspaceId.slice(0, 8)}...`;
-        await loadDocuments();
-    });
+        const ws = await wsRes.json();
+        workspaceId = ws.id;
+        document.getElementById("sessionInfo").textContent = "Workspace: " + workspaceId.slice(0, 8) + "...";
+        document.getElementById("lintBtn").disabled = false;
+        appendLog("Đăng nhập thành công & tạo workspace " + workspaceId);
+    } catch (err) {
+        appendLog("Lỗi xác thực: " + err.message);
+    }
+});
 
-    async function loadDocuments() {
-        if (!token || !workspaceId) return;
-        const res = await fetch(apiUrl("/api/v1/documents"), {
-            headers: { authorization: `Bearer ${token}`, "x-workspace-id": workspaceId },
-        });
-        const data = await res.json();
-        const items = data.items || [];
-        if (items.length === 0) {
-            docListEl.innerHTML = '<p style="color:var(--muted)">Chưa có văn bản nào trong workspace.</p>';
-            return;
+document.getElementById("lintBtn").addEventListener("click", async () => {
+    const base = getApiBase();
+    const content = document.getElementById("draftInput").value;
+    const t0 = performance.now();
+    logEl.textContent = "";
+    appendLog("Gửi POST " + base + "/api/v1/lint...");
+    const res = await fetch(base + "/api/v1/lint", {
+        method: "POST",
+        headers: {
+            "content-type": "application/json",
+            "authorization": "Bearer " + accessToken,
+            "x-workspace-id": workspaceId,
+            "idempotency-key": "demo-" + Date.now(),
+        },
+        body: JSON.stringify({ title: "Dự thảo Demo", content }),
+    });
+    const run = await res.json();
+    const staticLatency = (performance.now() - t0).toFixed(1);
+    document.getElementById("timingInfo").textContent = "Tầng 0: " + staticLatency + " ms | run_id: " + run.run_id;
+    appendLog("Nhận Tầng 0 tức thì (" + staticLatency + " ms) — status=" + run.status + ", " + run.diagnostics.length + " lỗi");
+    renderRun(run);
+
+    appendLog("Mở kết nối SSE /api/v1/lint/runs/" + run.run_id + "/events ...");
+    const sseRes = await fetch(base + "/api/v1/lint/runs/" + run.run_id + "/events", {
+        headers: { "authorization": "Bearer " + accessToken, "x-workspace-id": workspaceId },
+    });
+    const reader = sseRes.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split("\n\n");
+        buffer = frames.pop() || "";
+        for (const frame of frames) {
+            const eventMatch = frame.match(/^event:\s*(.+)$/m);
+            const dataMatch = frame.match(/^data:\s*(.+)$/m);
+            if (eventMatch && dataMatch) {
+                const evt = eventMatch[1].trim();
+                const payload = JSON.parse(dataMatch[1]);
+                appendLog("SSE event: " + evt);
+                if (payload.diagnostics && payload.metrics) renderRun(payload);
+            }
         }
-        docListEl.innerHTML = items.map((d) => `
-            <div class="doc-item" data-id="${d.id}">
-                <strong>${d.title}</strong> <span class="badge">${d.kind}</span> <span class="badge">v${d.version}</span>
-            </div>
-        `).join("");
-        docListEl.querySelectorAll(".doc-item").forEach((el) => {
-            el.addEventListener("click", () => selectDocument(el.getAttribute("data-id")));
-        });
     }
-
-    async function selectDocument(docId) {
-        selectedDocId = docId;
-        updateDocBtn.disabled = false;
-        const [docRes, verRes] = await Promise.all([
-            fetch(apiUrl(`/api/v1/documents/${docId}`), { headers: { authorization: `Bearer ${token}`, "x-workspace-id": workspaceId } }),
-            fetch(apiUrl(`/api/v1/documents/${docId}/versions`), { headers: { authorization: `Bearer ${token}`, "x-workspace-id": workspaceId } }),
-        ]);
-        const doc = await docRes.json();
-        const versions = await verRes.json();
-        outlineOutputEl.textContent = JSON.stringify({ id: doc.id, version: doc.version, outline: doc.outline, versions: versions.items }, null, 2);
-    }
-
-    document.getElementById("createDocBtn").addEventListener("click", async () => {
-        if (!token || !workspaceId) return alert("Hãy đăng nhập trước.");
-        const res = await fetch(apiUrl("/api/v1/documents"), {
-            method: "POST",
-            headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "x-workspace-id": workspaceId },
-            body: JSON.stringify({
-                title: document.getElementById("docTitle").value.trim(),
-                kind: document.getElementById("docKind").value,
-                content: document.getElementById("draftInput").value,
-            }),
-        });
-        const doc = await res.json();
-        await loadDocuments();
-        if (doc.id) await selectDocument(doc.id);
-    });
-
-    updateDocBtn.addEventListener("click", async () => {
-        if (!selectedDocId) return;
-        await fetch(apiUrl(`/api/v1/documents/${selectedDocId}`), {
-            method: "PUT",
-            headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "x-workspace-id": workspaceId },
-            body: JSON.stringify({
-                title: document.getElementById("docTitle").value.trim(),
-                content: document.getElementById("draftInput").value,
-            }),
-        });
-        await loadDocuments();
-        await selectDocument(selectedDocId);
-    });
-
-    document.getElementById("refreshDocsBtn").addEventListener("click", loadDocuments);
-    loadConfig();
+    appendLog("Luồng SSE đã kết thúc.");
+});
 </script>
 </body>
 </html>

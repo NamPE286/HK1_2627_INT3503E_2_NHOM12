@@ -46,6 +46,11 @@ describe("gateway", () => {
                     return new Response(JSON.stringify({ status: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
                 },
             } as unknown as Fetcher,
+            ORCHESTRATOR: {
+                async fetch() {
+                    return new Response(JSON.stringify({ status: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+                },
+            } as unknown as Fetcher,
         };
     }
 
@@ -53,7 +58,7 @@ describe("gateway", () => {
         const app = createGatewayApp();
         const env = makeEnv("6");
 
-        const optRes = await app.fetch(new Request("http://localhost:8080/api/v1/documents", { method: "OPTIONS" }), env);
+        const optRes = await app.fetch(new Request("http://localhost:8080/api/v1/lint", { method: "OPTIONS" }), env);
         expect(optRes.status).toBe(204);
         expect(optRes.headers.get("access-control-allow-origin")).toBe("*");
 
@@ -63,11 +68,11 @@ describe("gateway", () => {
         expect(rootBody.service).toBe("lexide-soa-gateway");
         expect(rootBody.status).toBe("ok");
 
-        const internalRes = await app.fetch(new Request("http://localhost:8080/internal/v1/documents"), env);
+        const internalRes = await app.fetch(new Request("http://localhost:8080/internal/v1/lint/static"), env);
         expect(internalRes.status).toBe(404);
         expect(internalRes.headers.get("content-type")).toContain("application/problem+json");
 
-        const unauthRes = await app.fetch(new Request("http://localhost:8080/api/v1/documents", { method: "POST" }), env);
+        const unauthRes = await app.fetch(new Request("http://localhost:8080/api/v1/lint", { method: "POST" }), env);
         expect(unauthRes.status).toBe(401);
         expect(unauthRes.headers.get("x-correlation-id")).toBeTruthy();
 
