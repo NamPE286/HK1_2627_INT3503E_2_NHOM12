@@ -4,7 +4,7 @@ import { join } from "node:path";
 import worker from "./index";
 
 describe("lexide-soa-frontend", () => {
-    test("serves /config.json with API_BASE_URL and index.html has zero Lean wording", async () => {
+    test("serves /config.json with API_BASE_URL and SvelteKit page has zero Lean wording", async () => {
         const res = await worker.fetch(new Request("http://frontend.local/config.json"), {
             API_BASE_URL: "https://lexide-soa-gateway.example.workers.dev",
             ASSETS: {
@@ -17,8 +17,8 @@ describe("lexide-soa-frontend", () => {
         const body = (await res.json()) as { api_base_url: string };
         expect(body.api_base_url).toBe("https://lexide-soa-gateway.example.workers.dev");
 
-        const html = readFileSync(join(import.meta.dir, "../public/index.html"), "utf8");
-        expect(html).toContain("LexIDE SOA Linter");
-        expect(html).not.toMatch(/\blean\b/i);
+        const page = readFileSync(join(import.meta.dir, "../src/routes/+page.svelte"), "utf8");
+        expect(page).toContain("LexIDE SOA");
+        expect(page).not.toMatch(/\blean\b/i);
     });
 });

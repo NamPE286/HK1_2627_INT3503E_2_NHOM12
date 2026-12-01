@@ -4,14 +4,23 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "wrangler dev --port 8788",
-        "deploy": "wrangler deploy",
-        "test": "bun test src/",
-        "typecheck": "tsc --noEmit"
+        "dev": "vite dev --port 5173",
+        "dev:worker": "bun run build && wrangler dev --port 8788",
+        "build": "vite build",
+        "deploy": "bun run build && wrangler deploy",
+        "test": "bun test worker/",
+        "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.worker.json --noEmit"
     },
     "devDependencies": {
         "@cloudflare/workers-types": "^4.20260702.1",
+        "@sveltejs/adapter-static": "^3.0.8",
+        "@sveltejs/kit": "^2.20.0",
+        "@sveltejs/vite-plugin-svelte": "^5.0.3",
+        "lucide-svelte": "^0.475.0",
+        "svelte": "^5.25.0",
+        "svelte-check": "^4.1.6",
         "typescript": "^5.9.3",
+        "vite": "^6.2.0",
         "wrangler": "^4.169.1"
     }
 }
