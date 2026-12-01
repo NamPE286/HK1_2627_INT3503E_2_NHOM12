@@ -1,0 +1,30 @@
+{
+    "$schema": "../../node_modules/wrangler/config-schema.json",
+    "name": "lexide-soa-library",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-04-01",
+    "workers_dev": false,
+    "preview_urls": false,
+    "observability": {
+        "enabled": true,
+        "traces": {
+            "enabled": true
+        }
+    },
+    "d1_databases": [
+        {
+            "binding": "LIBRARY_DB",
+            "database_name": "lexide-soa-library-db",
+            "database_id": "183a8922-40e5-4372-ba43-4e984ed7125b",
+            "migrations_dir": "migrations"
+        }
+    ],
+    "queues": {
+        "producers": [
+            {
+                "binding": "DOCUMENT_EVENTS_QUEUE",
+                "queue": "lexide-soa-document-events"
+            }
+        ]
+    }
+}
