@@ -1,53 +1,59 @@
-# 06 — Kiến trúc backend
+# 06 — Kiến trúc backend (2 Workers · Chuẩn MVC)
 
-## 06.1 Stack (MUST — ADR 0001)
-**Bun** (runtime, test runner, package manager) · **ElysiaJS** · TypeBox (`t`, validation có sẵn của Elysia) ·
-**Better Auth** · **Drizzle ORM** + drizzle-kit · **PostgreSQL 16** (PGlite trong test) · zod (chỉ để đọc env).
-Chỉ dùng `bun` (không npm/yarn/pnpm) trong `api/`.
+## 06.1 Kiến trúc tổng thể & Stack (MUST)
+- Hệ thống chỉ deploy **đúng 2 Cloudflare Workers**: `lexide-backend` (`project/backend/`) và `lexide-frontend` (`project/frontend/`).
+- **KHÔNG** chia microservice (`services/*`), **KHÔNG** dùng Service Bindings, **KHÔNG** dùng Cloudflare Queues, **KHÔNG** dùng Docker.
+- Stack backend: **Bun** · **Hono** · **TypeScript (strict)** · **Zod** (`@hono/zod-validator`) · **Cloudflare D1** (`DB`) · **Cloudflare KV** (`KV`) · `RATE_LIMITER` · `jose` (RS256 JWT + JWKS).
 
-## 06.2 Layering (MUST)
+## 06.2 Kiến trúc MVC bắt buộc (MUST)
+Toàn bộ code backend trong `project/backend/src/` **BẮT BUỘC** tuân thủ cấu trúc MVC sau:
+
 ```
-api/src/
-├── index.ts               # khởi động: loadConfig → createPgDb → createAuth → createApp(...).listen()
-├── app.ts                 # createApp(deps): CORS, request-id, 415, onError → problem+json, mount Better Auth, /api/v1
-├── config.ts              # env (zod), không đọc process.env ở nơi khác
-├── deps.ts                # AppDeps { db, auth, config, storage } — inject để test thay bằng PGlite
-├── auth/                  # auth.ts (Better Auth), require-user.ts (guard + tenant)
-├── db/schema/*.ts         # Drizzle schema (một file / nhóm bảng), index.ts export tất cả
-├── lib/                   # problem.ts, pagination.ts, http.ts (ETag/If-Match), logger.ts
-├── storage/               # FileStorage interface + local disk
-└── modules/<resource>/
-    ├── routes.ts          # Transport: khai báo route + schema (params/query/body), set status/header. KHÔNG SQL/nghiệp vụ
-    ├── schemas.ts         # TypeBox DTO input + hàm toXxx() map row → representation
-    └── service.ts         # Nghiệp vụ + truy vấn Drizzle, luôn nhận ownerId, throw ProblemError
+project/backend/src/
+├── index.ts              # Worker entrypoint: re-export createApp + types, export default { fetch }
+├── app.ts                # createApp(): đăng ký CORS, requestId, requestLogger, rateLimit, routes, notFound, onError
+├── types.ts              # Env, VerifiedJwtClaims, AppVars, AppEnv, domain types
+├── routes/               # Router: chỉ khai báo URL + method + middleware + validator → gọi controllers/
+├── controllers/          # Controller: điều phối request (Context → models/ + lib/ → views/)
+├── models/               # Model: tầng DUY NHẤT được truy vấn D1 / KV
+├── views/                # View: serialize DTO & RFC 9457 application/problem+json
+├── validators/           # Zod schemas cho request params/query/body
+├── middlewares/          # rateLimit, requireAuth, requireWorkspaceAccess, requestLogger, error-handler
+└── lib/                  # Tiện ích thuần (crypto, docx, outline, hash, logger)
 ```
-- `routes → service → db`. Module khác chỉ gọi **service** của nhau, không import `routes`.
-- Mỗi module là một factory `xxxRoutes(deps) => new Elysia(...)`; không dùng biến global/singleton cho DB.
-- Service không phụ thuộc Elysia (`Context`, `set`) ⇒ unit test được.
-- Khi service lớn (> ~300 dòng) tách `repository.ts` cho truy vấn.
-- Không dùng `t.UnionEnum` trong `t.Optional` (Elysia tự điền default) — dùng helper `enumString()`.
 
-## 06.3 Config & 12-factor (MUST)
-- Biến: `NODE_ENV, PORT, DATABASE_URL, BETTER_AUTH_URL, BETTER_AUTH_SECRET, CORS_ORIGINS, UPLOAD_DIR, UPLOAD_MAX_BYTES, LOG_LEVEL`.
-- Thêm biến ⇒ cập nhật `config.ts` + `.env.example` + `docker-compose.yml`.
+### Quy tắc phân tầng nghiêm ngặt (được kiểm tra tự động bởi `tests/mvc-layers.test.ts`)
+1. **Luồng phụ thuộc**: `routes → middlewares / validators → controllers → models / lib → views`.
+2. **Chỉ `src/models/*.ts` được gọi `.prepare(` / `.batch(` (SQL)**:
+   - **Cấm tuyệt đối** viết SQL trong `routes/`, `controllers/`, `views/`, `middlewares/`, `lib/`.
+3. **`src/models/` và `src/lib/` phải độc lập với framework**:
+   - **Cấm** import `hono` (kể cả `Context`, `MiddlewareHandler`).
+   - **Cấm** import `../views/*`.
+4. **`src/views/` chỉ làm nhiệm vụ trình bày (Presentation/Serialization)**:
+   - **Cấm** gọi `.prepare(` hoặc bất kỳ truy vấn DB nào.
+   - Chỉ được `import type` từ `../models/*` (không runtime import).
+   - Chịu trách nhiệm lọc bỏ trường nhạy cảm (`password_hash`, `password_salt`) và trả lỗi chuẩn RFC 9457 `application/problem+json` kèm `X-Correlation-Id`.
+5. **`src/routes/` phải mỏng**:
+   - Chỉ khai báo đường dẫn, gắn middleware (`requireAuth`, `requireWorkspaceAccess`), gắn `zValidator(..., zodErrorHook)` và gọi `Controller.*`. Không chứa business logic hay SQL.
+6. **Khi thêm tính năng / resource mới**:
+   - Phải tạo đủ các tầng tương ứng trong `models/`, `views/`, `controllers/`, `routes/`, `validators/` — **không** tạo thư mục `modules/` hay `services/`.
 
-## 06.4 Logging & observability (MUST)
-- Log JSON một dòng: `ts, level, msg, request_id, method, path, status, duration_ms`.
-- `X-Request-Id` nhận từ client (≤ 64 ký tự) hoặc sinh mới; có trong response và problem+json.
-- Request > 500 ms ⇒ `warn`. Lỗi không lường trước ⇒ `error` kèm stack (chỉ trong log).
+## 06.3 Logging & Observability (MUST)
+- Log JSON một dòng qua `src/lib/logger.ts`: `ts, level, service, correlation_id, msg, method, path, status, duration_ms`.
+- `X-Correlation-Id` nhận từ client hoặc sinh mới; luôn có trong response header và `ProblemDetails.correlation_id`.
 
-## 06.5 Health (MUST)
-`GET /healthz` (liveness, không chạm DB) · `GET /readyz` (`select 1`, lỗi ⇒ 503). Không gộp.
+## 06.4 Health (MUST)
+- `GET /healthz` (liveness, không chạm DB).
+- `GET /ready` (kiểm tra D1 `SELECT 1` và KV JWKS; lỗi ⇒ `503` `application/problem+json`).
 
-## 06.6 Database & migration (MUST)
-- Sửa `src/db/schema/*.ts` → `bun run db:generate` → **review SQL** trong `drizzle/` → commit cùng code.
-- Không sửa migration đã merge. Breaking schema: expand → migrate → contract.
-- Bảng Better Auth (`user, session, account, verification`) đối chiếu `bunx @better-auth/cli generate` khi nâng cấp.
+## 06.5 Database & Migration (MUST)
+- Migration đặt tại `project/backend/migrations/NNNN_*.sql`.
+- Không sửa migration đã apply lên remote; thay đổi schema phải tạo file migration mới.
 
-## 06.7 File storage
-- Nội dung file nằm ở `FileStorage` (đĩa: `UPLOAD_DIR`, volume Docker); DB chỉ giữ metadata + `sha256` + `storage_key`.
-- Ghi file trước, insert DB sau; insert lỗi ⇒ xoá file (không để file mồ côi).
-
-## 06.8 Docker (MUST tuần 14)
-`api/Dockerfile` (oven/bun, user không phải root, chạy migration rồi start) · `docker-compose.yml`: `db` (healthcheck),
-`api` (`depends_on: service_healthy`, volume uploads), `web` (nginx, proxy `/api`).
+## 06.6 Kiểm tra trước khi merge (MUST)
+Chạy trong `project/backend/`:
+- `bun run typecheck` (0 errors)
+- `bun run contracts:lint` (0 errors, 0 warnings)
+- `bun run test` (gồm `tests/mvc-layers.test.ts`, `tests/contract.test.ts`, `tests/app.test.ts`)
+- `./scripts/e2e.sh`
+- `npx wrangler deploy --dry-run --config wrangler.jsonc`

@@ -20,3 +20,4 @@
 - [ ] Docs/CHANGELOG/ADR cập nhật nếu đổi quy ước hoặc contract
 - [ ] Frontend: `bun run typecheck && bun run test && bun run build` pass; `bun run gen:api` sau khi đổi spec
 - [ ] Bằng chứng (output test, ảnh Swagger/Postman) đính kèm PR
+- [ ] Backend tuân thủ nghiêm ngặt kiến trúc MVC trong `06-backend-architecture.md` (SQL chỉ trong `src/models/`, `models/` & `lib/` không import `hono`, `views/` chỉ serialize DTO; `tests/mvc-layers.test.ts` pass)

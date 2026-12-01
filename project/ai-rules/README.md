@@ -17,7 +17,7 @@ Mức độ:
 | 03 | [03-collections.md](03-collections.md) | Pagination, filtering, sorting, sparse fieldsets | B3, B5 |
 | 04 | [04-openapi.md](04-openapi.md) | Quy tắc viết OpenAPI 3.1, Swagger UI, lint | B4 |
 | 05 | [05-auth-security.md](05-auth-security.md) | Better Auth, workspace riêng (tenant), Argon2id, upload an toàn, OWASP API Top 10 | B6, tuần 15 |
-| 06 | [06-backend-architecture.md](06-backend-architecture.md) | Elysia/Bun layering, config, logging, health, migration, Docker | B7 |
+| 06 | [06-backend-architecture.md](06-backend-architecture.md) | Kiến trúc backend 2-Worker, chuẩn MVC bắt buộc (models/views/controllers/routes), D1/KV, logging, health, migration | B7 |
 | 07 | [07-data-modeling.md](07-data-modeling.md) | Resource ≠ DB schema, quan hệ, ID, migration | B5, B7 |
 | 08 | [08-testing.md](08-testing.md) | Test 3 lớp, bun test + PGlite, Postman/Newman, contract, k6 | B8, tuần 13–15 |
 | 09 | [09-versioning.md](09-versioning.md) | Versioning, backward compatibility, deprecation, Sunset | B9, tuần 15 |
