@@ -21,10 +21,11 @@ bun test services/ tests/
 ./scripts/e2e.sh
 ```
 
-Chạy Frontend Worker:
+Chạy Frontend Worker (SvelteKit VSCode IDE):
 ```bash
 cd project/frontend
 bun install
+bun run typecheck
 bun test
-npm run dev
+bun run dev:worker
 ```
