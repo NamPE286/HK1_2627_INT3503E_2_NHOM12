@@ -8,13 +8,14 @@ info:
         Verifies RS256 JWTs via JWKS, enforces per-IP/user rate limits, attaches `X-Correlation-Id`,
         serves the interactive demo UI (`/demo`), and proxies requests to downstream services.
 
-        ## Gateway Routing Table (Week 13 Core)
+        ## Gateway Routing Table
         | Path Prefix | Owning Service | Binding / Runtime |
         | --- | --- | :---: |
-        | `/healthz`, `/ready`, `/metrics` | `gateway` | Wrangler Primary Worker (`:8080`) |
+        | `/healthz`, `/ready`, `/metrics`, `/demo` | `gateway` | Wrangler Primary Worker (`:8080`) |
         | `/.well-known/jwks.json`, `/api/v1/auth/*`, `/api/v1/workspaces/*` | `identity-service` | Service Binding `IDENTITY` |
         | `/api/v1/documents/*` | `library-service` | Service Binding `LIBRARY` |
-        | Week 2 (`feat/week2-rule-ai-pipeline`): `/api/v1/lint*`, `/internal/v1/*` | `analysis-orchestrator`, `rule-engine-service`, `ai-inference-service` | Pinned for Week 2 |
+        | `/api/v1/lint`, `/api/v1/lint/runs/*` | `analysis-orchestrator` | Service Binding `ORCHESTRATOR` |
+        | Internal only (`/internal/v1/*`, never routed publicly) | `rule-engine-service`, `ai-inference-service` | Internal Service Bindings & Queues |
     contact:
         name: LexIDE SOA Linter Team
         email: team@lexide-soa.local
@@ -35,6 +36,8 @@ tags:
       description: Isolated legislative workspaces and membership management
     - name: Library
       description: Legal corpus documents, draft versions, .txt/.docx import, and structure parsing
+    - name: Lint
+      description: 3-tier legal lint orchestration, run history, and SSE streaming
 
 paths:
     /healthz:

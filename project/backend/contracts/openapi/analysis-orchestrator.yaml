@@ -1,0 +1,386 @@
+openapi: 3.1.0
+info:
+    title: Analysis Orchestrator API
+    version: 1.0.0
+    summary: Public 3-Tier Legal Lint Orchestration, Run History, and SSE Streaming (Cloudflare Worker)
+    description: |
+        Owns `analysis_db` (Cloudflare D1). Exposes the public lint workflow:
+        1. Accepts `POST /api/v1/lint` (with `Idempotency-Key`), synchronously invokes `rule-engine-service`
+           via Service Binding for Tier 0 static diagnostics (<300 ms target) and returns immediately with `run_id` and `status: STATIC_DONE`.
+        2. Records an outbox event `analysis.requested` and relays it to Cloudflare Queues to trigger asynchronous AI Tier 1/2 analysis and constraint verification.
+        3. Consumes `analysis.verified` and `ai.unavailable` from Cloudflare Queues, performs semantic deduplication and quality scoring,
+           persists the run state (`STATIC_DONE -> AI_RUNNING -> COMPLETED | DEGRADED | FAILED`),
+           emits `analysis.completed`, and streams live updates over SSE (`GET /api/v1/lint/runs/{runId}/events`).
+    contact:
+        name: LexIDE SOA Linter Team
+        email: team@lexide-soa.local
+    license:
+        name: MIT
+        identifier: MIT
+servers:
+    - url: http://localhost:8085
+      description: Analysis Orchestrator Service
+security:
+    - BearerAuth: []
+tags:
+    - name: Lint
+      description: 3-tier legal lint orchestration, run history, and SSE streaming
+
+paths:
+    /api/v1/lint:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - $ref: "../common.yaml#/components/parameters/WorkspaceHeader"
+        post:
+            tags:
+                - Lint
+            x-owner-service: analysis-orchestrator
+            operationId: analysis.startLintRun
+            summary: Start a 3-tier legal lint run
+            description: |
+                Runs Tier 0 deterministic static rules synchronously via `rule-engine-service` and returns
+                immediately with `run_id`, `status: STATIC_DONE`, and Tier 0 diagnostics.
+                Enqueues `analysis.requested` via transactional outbox for asynchronous Tier 1/2 AI extraction
+                and deterministic verification. Supports `Idempotency-Key` so retries return the existing run
+                without duplicating work (409 Conflict if the same key is reused with a different payload).
+            parameters:
+                - $ref: "../common.yaml#/components/parameters/IdempotencyKeyHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/StartLintRequest"
+            responses:
+                "201":
+                    description: Lint run created with immediate Tier 0 static results; AI pipeline queued asynchronously.
+                    headers:
+                        Location:
+                            $ref: "../common.yaml#/components/headers/Location"
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/LintRun"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "409":
+                    $ref: "../common.yaml#/components/responses/Conflict"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+                "503":
+                    $ref: "../common.yaml#/components/responses/ServiceUnavailable"
+
+    /api/v1/lint/runs:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - $ref: "../common.yaml#/components/parameters/WorkspaceHeader"
+        get:
+            tags:
+                - Lint
+            x-owner-service: analysis-orchestrator
+            operationId: analysis.listLintRuns
+            summary: List lint runs in workspace
+            description: Returns cursor-paginated lint run history for the workspace specified by `X-Workspace-Id`.
+            parameters:
+                - $ref: "../common.yaml#/components/parameters/LimitParam"
+                - $ref: "../common.yaml#/components/parameters/CursorParam"
+                - name: document_id
+                  in: query
+                  required: false
+                  description: Optional filter by document UUID.
+                  schema:
+                      type: string
+                      format: uuid
+                - name: status
+                  in: query
+                  required: false
+                  description: Optional filter by run status.
+                  schema:
+                      $ref: "#/components/schemas/LintRunStatus"
+            responses:
+                "200":
+                    description: Paginated lint run list.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/LintRunListResponse"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/lint/runs/{runId}:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - $ref: "../common.yaml#/components/parameters/WorkspaceHeader"
+            - name: runId
+              in: path
+              required: true
+              description: Lint run UUID.
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Lint
+            x-owner-service: analysis-orchestrator
+            operationId: analysis.getLintRun
+            summary: Get full lint run state and merged diagnostics
+            description: Returns the current status, AI status, merged semantically deduplicated diagnostics, and quality metrics of a lint run.
+            responses:
+                "200":
+                    description: Lint run snapshot.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/LintRun"
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /api/v1/lint/runs/{runId}/events:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+            - $ref: "../common.yaml#/components/parameters/WorkspaceHeader"
+            - name: runId
+              in: path
+              required: true
+              description: Lint run UUID.
+              schema:
+                  type: string
+                  format: uuid
+        get:
+            tags:
+                - Lint
+            x-owner-service: analysis-orchestrator
+            operationId: analysis.streamLintRunEvents
+            summary: Stream lint run lifecycle and AI findings via SSE
+            description: |
+                Server-Sent Events (`text/event-stream`) channel pushing state transitions
+                (`static_done`, `ai_running`, `ai_verified`, `completed`, `degraded`, `failed`).
+                Closes cleanly once the run reaches a terminal state (`COMPLETED`, `DEGRADED`, or `FAILED`).
+            responses:
+                "200":
+                    description: SSE stream of lint run progress events.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        text/event-stream:
+                            schema:
+                                type: string
+                                description: Newline-delimited SSE frames (`event`, `data` JSON payload).
+                "401":
+                    $ref: "../common.yaml#/components/responses/Unauthorized"
+                "403":
+                    $ref: "../common.yaml#/components/responses/Forbidden"
+                "404":
+                    $ref: "../common.yaml#/components/responses/NotFound"
+                "429":
+                    $ref: "../common.yaml#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+components:
+    securitySchemes:
+        BearerAuth:
+            $ref: "../common.yaml#/components/securitySchemes/BearerAuth"
+
+    schemas:
+        LintRunStatus:
+            type: string
+            enum:
+                - STATIC_DONE
+                - AI_RUNNING
+                - COMPLETED
+                - DEGRADED
+                - FAILED
+
+        AiStatus:
+            type: string
+            enum:
+                - PENDING
+                - RUNNING
+                - COMPLETED
+                - UNAVAILABLE
+                - SKIPPED
+
+        StartLintRequest:
+            type: object
+            description: Either `document_id` (optionally with `version`) or inline `content` must be provided.
+            properties:
+                document_id:
+                    type:
+                        - string
+                        - "null"
+                    format: uuid
+                version:
+                    type:
+                        - integer
+                        - "null"
+                    minimum: 1
+                title:
+                    type:
+                        - string
+                        - "null"
+                    maxLength: 300
+                content:
+                    type:
+                        - string
+                        - "null"
+                enable_ai:
+                    type: boolean
+                    default: true
+
+        LintRun:
+            type: object
+            required:
+                - run_id
+                - workspace_id
+                - document_id
+                - document_version
+                - status
+                - ai_status
+                - static_duration_ms
+                - diagnostics
+                - metrics
+                - created_at
+                - updated_at
+            properties:
+                run_id:
+                    type: string
+                    format: uuid
+                workspace_id:
+                    type: string
+                    format: uuid
+                document_id:
+                    type: string
+                document_version:
+                    type: integer
+                    minimum: 1
+                title:
+                    type:
+                        - string
+                        - "null"
+                status:
+                    $ref: "#/components/schemas/LintRunStatus"
+                ai_status:
+                    $ref: "#/components/schemas/AiStatus"
+                ai_degraded_reason:
+                    type:
+                        - string
+                        - "null"
+                static_duration_ms:
+                    type: number
+                    minimum: 0
+                ai_duration_ms:
+                    type:
+                        - number
+                        - "null"
+                    minimum: 0
+                deduplicated_count:
+                    type: integer
+                    minimum: 0
+                diagnostics:
+                    type: array
+                    items:
+                        $ref: "../common.yaml#/components/schemas/Diagnostic"
+                metrics:
+                    $ref: "../common.yaml#/components/schemas/QualityMetrics"
+                created_at:
+                    type: string
+                    format: date-time
+                updated_at:
+                    type: string
+                    format: date-time
+
+        LintRunSummary:
+            type: object
+            required:
+                - run_id
+                - workspace_id
+                - document_id
+                - document_version
+                - status
+                - ai_status
+                - overall_score
+                - diagnostic_count
+                - created_at
+                - updated_at
+            properties:
+                run_id:
+                    type: string
+                    format: uuid
+                workspace_id:
+                    type: string
+                    format: uuid
+                document_id:
+                    type: string
+                document_version:
+                    type: integer
+                    minimum: 1
+                title:
+                    type:
+                        - string
+                        - "null"
+                status:
+                    $ref: "#/components/schemas/LintRunStatus"
+                ai_status:
+                    $ref: "#/components/schemas/AiStatus"
+                ai_degraded_reason:
+                    type:
+                        - string
+                        - "null"
+                overall_score:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+                diagnostic_count:
+                    type: integer
+                    minimum: 0
+                created_at:
+                    type: string
+                    format: date-time
+                updated_at:
+                    type: string
+                    format: date-time
+
+        LintRunListResponse:
+            type: object
+            required:
+                - items
+                - pagination
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/LintRunSummary"
+                pagination:
+                    $ref: "../common.yaml#/components/schemas/PaginationMeta"

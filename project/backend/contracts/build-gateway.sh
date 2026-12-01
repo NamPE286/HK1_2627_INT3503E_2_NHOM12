@@ -12,6 +12,7 @@ npx --yes @redocly/cli join \
     openapi/gateway-service.yaml \
     openapi/identity-service.yaml \
     openapi/library-service.yaml \
+    openapi/analysis-orchestrator.yaml \
     -o "$TMP_JOIN"
 
 npx --yes @redocly/cli bundle \

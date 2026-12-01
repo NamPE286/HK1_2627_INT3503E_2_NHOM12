@@ -8,13 +8,14 @@ info:
     Verifies RS256 JWTs via JWKS, enforces per-IP/user rate limits, attaches `X-Correlation-Id`,
     serves the interactive demo UI (`/demo`), and proxies requests to downstream services.
 
-    ## Gateway Routing Table (Week 13 Core)
+    ## Gateway Routing Table
     | Path Prefix | Owning Service | Binding / Runtime |
     | --- | --- | :---: |
-    | `/healthz`, `/ready`, `/metrics` | `gateway` | Wrangler Primary Worker (`:8080`) |
+    | `/healthz`, `/ready`, `/metrics`, `/demo` | `gateway` | Wrangler Primary Worker (`:8080`) |
     | `/.well-known/jwks.json`, `/api/v1/auth/*`, `/api/v1/workspaces/*` | `identity-service` | Service Binding `IDENTITY` |
     | `/api/v1/documents/*` | `library-service` | Service Binding `LIBRARY` |
-    | Week 2 (`feat/week2-rule-ai-pipeline`): `/api/v1/lint*`, `/internal/v1/*` | `analysis-orchestrator`, `rule-engine-service`, `ai-inference-service` | Pinned for Week 2 |
+    | `/api/v1/lint`, `/api/v1/lint/runs/*` | `analysis-orchestrator` | Service Binding `ORCHESTRATOR` |
+    | Internal only (`/internal/v1/*`, never routed publicly) | `rule-engine-service`, `ai-inference-service` | Internal Service Bindings & Queues |
   contact:
     name: LexIDE SOA Linter Team
     email: team@lexide-soa.local
@@ -39,6 +40,9 @@ tags:
   - name: Library
     description: Legal corpus documents, draft versions, .txt/.docx import, and structure parsing
     x-displayName: Library
+  - name: Lint
+    description: 3-tier legal lint orchestration, run history, and SSE streaming
+    x-displayName: Lint
 paths:
   /healthz:
     servers:
@@ -903,6 +907,203 @@ paths:
           $ref: '#/components/responses/InternalServerError'
       security:
         - BearerAuth: []
+  /api/v1/lint:
+    servers:
+      - url: http://localhost:8085
+        description: Analysis Orchestrator Service
+    parameters:
+      - $ref: '#/components/parameters/CorrelationIdHeader'
+      - $ref: '#/components/parameters/WorkspaceHeader'
+    post:
+      tags:
+        - Lint
+      x-owner-service: analysis-orchestrator
+      operationId: analysis.startLintRun
+      summary: Start a 3-tier legal lint run
+      description: |
+        Runs Tier 0 deterministic static rules synchronously via `rule-engine-service` and returns
+        immediately with `run_id`, `status: STATIC_DONE`, and Tier 0 diagnostics.
+        Enqueues `analysis.requested` via transactional outbox for asynchronous Tier 1/2 AI extraction
+        and deterministic verification. Supports `Idempotency-Key` so retries return the existing run
+        without duplicating work (409 Conflict if the same key is reused with a different payload).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartLintRequest'
+      responses:
+        '201':
+          description: Lint run created with immediate Tier 0 static results; AI pipeline queued asynchronously.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LintRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      security:
+        - BearerAuth: []
+  /api/v1/lint/runs:
+    servers:
+      - url: http://localhost:8085
+        description: Analysis Orchestrator Service
+    parameters:
+      - $ref: '#/components/parameters/CorrelationIdHeader'
+      - $ref: '#/components/parameters/WorkspaceHeader'
+    get:
+      tags:
+        - Lint
+      x-owner-service: analysis-orchestrator
+      operationId: analysis.listLintRuns
+      summary: List lint runs in workspace
+      description: Returns cursor-paginated lint run history for the workspace specified by `X-Workspace-Id`.
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - name: document_id
+          in: query
+          required: false
+          description: Optional filter by document UUID.
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Optional filter by run status.
+          schema:
+            $ref: '#/components/schemas/LintRunStatus'
+      responses:
+        '200':
+          description: Paginated lint run list.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LintRunListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      security:
+        - BearerAuth: []
+  /api/v1/lint/runs/{runId}:
+    servers:
+      - url: http://localhost:8085
+        description: Analysis Orchestrator Service
+    parameters:
+      - $ref: '#/components/parameters/CorrelationIdHeader'
+      - $ref: '#/components/parameters/WorkspaceHeader'
+      - name: runId
+        in: path
+        required: true
+        description: Lint run UUID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Lint
+      x-owner-service: analysis-orchestrator
+      operationId: analysis.getLintRun
+      summary: Get full lint run state and merged diagnostics
+      description: Returns the current status, AI status, merged semantically deduplicated diagnostics, and quality metrics of a lint run.
+      responses:
+        '200':
+          description: Lint run snapshot.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LintRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      security:
+        - BearerAuth: []
+  /api/v1/lint/runs/{runId}/events:
+    servers:
+      - url: http://localhost:8085
+        description: Analysis Orchestrator Service
+    parameters:
+      - $ref: '#/components/parameters/CorrelationIdHeader'
+      - $ref: '#/components/parameters/WorkspaceHeader'
+      - name: runId
+        in: path
+        required: true
+        description: Lint run UUID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Lint
+      x-owner-service: analysis-orchestrator
+      operationId: analysis.streamLintRunEvents
+      summary: Stream lint run lifecycle and AI findings via SSE
+      description: |
+        Server-Sent Events (`text/event-stream`) channel pushing state transitions
+        (`static_done`, `ai_running`, `ai_verified`, `completed`, `degraded`, `failed`).
+        Closes cleanly once the run reaches a terminal state (`COMPLETED`, `DEGRADED`, or `FAILED`).
+      responses:
+        '200':
+          description: SSE stream of lint run progress events.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Newline-delimited SSE frames (`event`, `data` JSON payload).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      security:
+        - BearerAuth: []
 components:
   securitySchemes:
     BearerAuth:
@@ -1452,6 +1653,393 @@ components:
             $ref: '#/components/schemas/DocumentVersion'
         pagination:
           $ref: '#/components/schemas/PaginationMeta'
+    LintRunStatus:
+      type: string
+      enum:
+        - STATIC_DONE
+        - AI_RUNNING
+        - COMPLETED
+        - DEGRADED
+        - FAILED
+    AiStatus:
+      type: string
+      enum:
+        - PENDING
+        - RUNNING
+        - COMPLETED
+        - UNAVAILABLE
+        - SKIPPED
+    StartLintRequest:
+      type: object
+      description: Either `document_id` (optionally with `version`) or inline `content` must be provided.
+      properties:
+        document_id:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        version:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+        title:
+          type:
+            - string
+            - 'null'
+          maxLength: 300
+        content:
+          type:
+            - string
+            - 'null'
+        enable_ai:
+          type: boolean
+          default: true
+    LintRun:
+      type: object
+      required:
+        - run_id
+        - workspace_id
+        - document_id
+        - document_version
+        - status
+        - ai_status
+        - static_duration_ms
+        - diagnostics
+        - metrics
+        - created_at
+        - updated_at
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        workspace_id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+        document_version:
+          type: integer
+          minimum: 1
+        title:
+          type:
+            - string
+            - 'null'
+        status:
+          $ref: '#/components/schemas/LintRunStatus'
+        ai_status:
+          $ref: '#/components/schemas/AiStatus'
+        ai_degraded_reason:
+          type:
+            - string
+            - 'null'
+        static_duration_ms:
+          type: number
+          minimum: 0
+        ai_duration_ms:
+          type:
+            - number
+            - 'null'
+          minimum: 0
+        deduplicated_count:
+          type: integer
+          minimum: 0
+        diagnostics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Diagnostic'
+        metrics:
+          $ref: '#/components/schemas/QualityMetrics'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LintRunSummary:
+      type: object
+      required:
+        - run_id
+        - workspace_id
+        - document_id
+        - document_version
+        - status
+        - ai_status
+        - overall_score
+        - diagnostic_count
+        - created_at
+        - updated_at
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        workspace_id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+        document_version:
+          type: integer
+          minimum: 1
+        title:
+          type:
+            - string
+            - 'null'
+        status:
+          $ref: '#/components/schemas/LintRunStatus'
+        ai_status:
+          $ref: '#/components/schemas/AiStatus'
+        ai_degraded_reason:
+          type:
+            - string
+            - 'null'
+        overall_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        diagnostic_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LintRunListResponse:
+      type: object
+      required:
+        - items
+        - pagination
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LintRunSummary'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+    TextRange:
+      type: object
+      required:
+        - start_line
+        - end_line
+        - start_col
+        - end_col
+        - start_offset
+        - end_offset
+      properties:
+        start_line:
+          type: integer
+          minimum: 1
+        end_line:
+          type: integer
+          minimum: 1
+        start_col:
+          type: integer
+          minimum: 1
+        end_col:
+          type: integer
+          minimum: 1
+        start_offset:
+          type: integer
+          minimum: 0
+        end_offset:
+          type: integer
+          minimum: 0
+    Verdict:
+      type: string
+      description: Deterministic verification verdict produced by `rule-engine-service` (`constraint-verifier.ts`).
+      enum:
+        - PROVED
+        - REFUTED
+        - UNVERIFIABLE
+    Counterexample:
+      type: object
+      description: Concrete witness value demonstrating a refuted constraint (gap, overlap, inverted fine, or deontic contradiction).
+      required:
+        - summary
+      properties:
+        summary:
+          type: string
+        witness_value:
+          type:
+            - number
+            - string
+            - 'null'
+        unit:
+          type:
+            - string
+            - 'null'
+        expression:
+          type:
+            - string
+            - 'null'
+    Provenance:
+      type: object
+      description: Audit provenance tracking origin, AI model, prompt version, verifier, and verification verdict.
+      required:
+        - source
+      properties:
+        source:
+          type: string
+          enum:
+            - STATIC
+            - CORPUS
+            - AI
+        model:
+          type:
+            - string
+            - 'null'
+        prompt_version:
+          type:
+            - string
+            - 'null'
+        verified_by:
+          type:
+            - string
+            - 'null'
+          example: rule-engine
+        verdict:
+          oneOf:
+            - $ref: '#/components/schemas/Verdict'
+            - type: 'null'
+    Diagnostic:
+      type: object
+      description: Verified legal lint diagnostic surfaced to clients (Tier 0 deterministic or AI-proposed and constraint-verified).
+      required:
+        - id
+        - code
+        - category
+        - severity
+        - title
+        - message
+        - suggestion
+        - excerpt
+        - range
+        - source
+        - provenance
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+          example: LP003
+        category:
+          type: string
+          enum:
+            - LOOPHOLE
+            - AMBIGUITY
+            - LOGIC
+        severity:
+          type: string
+          enum:
+            - error
+            - warning
+            - info
+        title:
+          type: string
+        message:
+          type: string
+        exploit_scenario:
+          type:
+            - string
+            - 'null'
+        suggestion:
+          type: string
+        excerpt:
+          type: string
+        provision_ref:
+          type:
+            - string
+            - 'null'
+        range:
+          $ref: '#/components/schemas/TextRange'
+        source:
+          type: string
+          enum:
+            - STATIC
+            - CORPUS
+            - AI
+        verdict:
+          oneOf:
+            - $ref: '#/components/schemas/Verdict'
+            - type: 'null'
+        counterexample:
+          oneOf:
+            - $ref: '#/components/schemas/Counterexample'
+            - type: 'null'
+        provenance:
+          $ref: '#/components/schemas/Provenance'
+    QualityMetrics:
+      type: object
+      required:
+        - overall_score
+        - loophole_score
+        - clarity_score
+        - logic_score
+        - article_count
+        - clause_count
+        - point_count
+        - counts_by_category
+        - counts_by_severity
+      properties:
+        overall_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        loophole_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        clarity_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        logic_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        article_count:
+          type: integer
+          minimum: 0
+        clause_count:
+          type: integer
+          minimum: 0
+        point_count:
+          type: integer
+          minimum: 0
+        counts_by_category:
+          type: object
+          required:
+            - LOOPHOLE
+            - AMBIGUITY
+            - LOGIC
+          properties:
+            LOOPHOLE:
+              type: integer
+              minimum: 0
+            AMBIGUITY:
+              type: integer
+              minimum: 0
+            LOGIC:
+              type: integer
+              minimum: 0
+        counts_by_severity:
+          type: object
+          required:
+            - error
+            - warning
+            - info
+          properties:
+            error:
+              type: integer
+              minimum: 0
+            warning:
+              type: integer
+              minimum: 0
+            info:
+              type: integer
+              minimum: 0
   responses:
     TooManyRequests:
       description: Rate limit or workspace AI quota exceeded.

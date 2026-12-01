@@ -1,0 +1,328 @@
+openapi: 3.1.0
+info:
+    title: Rule Engine Service API (Internal)
+    version: 1.0.0
+    summary: Tier 0 Deterministic Legal Linter and Deterministic Constraint Verifier (Internal Worker)
+    description: |
+        Internal-only stateless Cloudflare Worker executing Tier 0 deterministic rules
+        (loopholes, intra-article and cross-article quantitative threshold gaps/overlaps,
+        sanction inversion, ambiguity, internal & cross-document logic references) and the
+        deterministic constraint verifier (`constraint-verifier.ts`) producing `PROVED`,
+        `REFUTED`, or `UNVERIFIABLE` verdicts with counterexamples.
+        Caches workspace corpus snapshots in Cloudflare KV (`CORPUS_CACHE`) and refreshes them via `document.*` events.
+        Consumes `ai.findings_proposed` and emits `analysis.verified` via Cloudflare Queues.
+    contact:
+        name: LexIDE SOA Linter Team
+        email: team@lexide-soa.local
+    license:
+        name: MIT
+        identifier: MIT
+servers:
+    - url: http://rule-engine-service:8083
+      description: Internal Rule Engine Service
+security: []
+tags:
+    - name: Internal
+      description: Internal service-to-service endpoints (never exposed by gateway)
+    - name: System
+      description: Liveness, readiness, metrics, and JWKS discovery
+
+paths:
+    /healthz:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            x-internal: true
+            x-owner-service: rule-engine-service
+            operationId: ruleEngine.healthz
+            summary: Rule Engine liveness probe
+            description: Returns 200 OK when `rule-engine-service` is alive.
+            responses:
+                "200":
+                    description: Alive.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "../common.yaml#/components/schemas/HealthStatus"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /ready:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            x-internal: true
+            x-owner-service: rule-engine-service
+            operationId: ruleEngine.ready
+            summary: Rule Engine readiness probe
+            description: Checks Cloudflare KV corpus cache and queue bindings readiness.
+            responses:
+                "200":
+                    description: Ready.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "../common.yaml#/components/schemas/ReadinessStatus"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "503":
+                    $ref: "../common.yaml#/components/responses/ServiceUnavailable"
+
+    /metrics:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        get:
+            tags:
+                - System
+            x-internal: true
+            x-owner-service: rule-engine-service
+            operationId: ruleEngine.metrics
+            summary: Rule Engine operational metrics
+            description: Returns static lint latency, verification counts, and KV corpus cache hit metrics.
+            responses:
+                "200":
+                    description: Metrics snapshot.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required:
+                                    - service
+                                    - total_requests
+                                properties:
+                                    service:
+                                        type: string
+                                    total_requests:
+                                        type: integer
+                                        minimum: 0
+                                    avg_latency_ms:
+                                        type: number
+                                        minimum: 0
+                                    verifications_total:
+                                        type: integer
+                                        minimum: 0
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /internal/v1/lint/static:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Internal
+            x-internal: true
+            x-owner-service: rule-engine-service
+            operationId: ruleEngine.lintStatic
+            summary: Run Tier 0 deterministic static analysis synchronously
+            description: |
+                Parses the draft document and executes all Tier 0 deterministic rules
+                (intra-article and cross-article quantitative intervals, loopholes, sanctions,
+                ambiguities, internal references, and workspace cross-document relations).
+                Target P95 latency is under 300 ms for a 50-article document.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/StaticLintRequest"
+            responses:
+                "200":
+                    description: Tier 0 static lint result.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/StaticLintResponse"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+    /internal/v1/verify:
+        parameters:
+            - $ref: "../common.yaml#/components/parameters/CorrelationIdHeader"
+        post:
+            tags:
+                - Internal
+            x-internal: true
+            x-owner-service: rule-engine-service
+            operationId: ruleEngine.verifyFindings
+            summary: Deterministically verify AI-proposed findings and partition rules
+            description: |
+                Runs the deterministic constraint verifier (`constraint-verifier.ts`) over AI-extracted
+                partition rules, sanction bounds, deontic constraints, and semantic findings, returning
+                `PROVED`, `REFUTED`, or `UNVERIFIABLE` verdicts along with concrete counterexamples.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/VerifyRequest"
+            responses:
+                "200":
+                    description: Verification results.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "../common.yaml#/components/headers/CorrelationId"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/VerifyResponse"
+                "400":
+                    $ref: "../common.yaml#/components/responses/BadRequest"
+                "500":
+                    $ref: "../common.yaml#/components/responses/InternalServerError"
+
+components:
+    schemas:
+        CorpusDocInput:
+            type: object
+            required:
+                - id
+                - title
+                - content
+            properties:
+                id:
+                    type: string
+                title:
+                    type: string
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                content:
+                    type: string
+
+        StaticLintRequest:
+            type: object
+            required:
+                - workspace_id
+                - content
+            properties:
+                workspace_id:
+                    type: string
+                    format: uuid
+                document_id:
+                    type:
+                        - string
+                        - "null"
+                document_title:
+                    type:
+                        - string
+                        - "null"
+                version:
+                    type: integer
+                    minimum: 1
+                content:
+                    type: string
+                    minLength: 1
+                corpus_documents:
+                    type: array
+                    description: Optional explicit corpus snapshot; when omitted, `rule-engine-service` loads the cached workspace corpus from Redis (or fetches from `library-service` on miss).
+                    items:
+                        $ref: "#/components/schemas/CorpusDocInput"
+
+        StaticLintResponse:
+            type: object
+            required:
+                - diagnostics
+                - metrics
+                - duration_ms
+                - corpus_doc_count
+            properties:
+                diagnostics:
+                    type: array
+                    items:
+                        $ref: "../common.yaml#/components/schemas/Diagnostic"
+                metrics:
+                    $ref: "../common.yaml#/components/schemas/QualityMetrics"
+                duration_ms:
+                    type: number
+                    minimum: 0
+                corpus_doc_count:
+                    type: integer
+                    minimum: 0
+
+        VerifyRequest:
+            type: object
+            required:
+                - run_id
+                - workspace_id
+                - content
+                - partitions
+                - findings
+            properties:
+                run_id:
+                    type: string
+                    format: uuid
+                workspace_id:
+                    type: string
+                    format: uuid
+                content:
+                    type: string
+                    minLength: 1
+                model:
+                    type: string
+                prompt_version:
+                    type: string
+                partitions:
+                    type: array
+                    items:
+                        $ref: "../common.yaml#/components/schemas/PartitionRule"
+                findings:
+                    type: array
+                    items:
+                        $ref: "../common.yaml#/components/schemas/Finding"
+
+        VerifyResponse:
+            type: object
+            required:
+                - run_id
+                - verified_diagnostics
+                - refuted_count
+                - proved_count
+                - unverifiable_count
+                - duration_ms
+            properties:
+                run_id:
+                    type: string
+                    format: uuid
+                verified_diagnostics:
+                    type: array
+                    items:
+                        $ref: "../common.yaml#/components/schemas/Diagnostic"
+                refuted_count:
+                    type: integer
+                    minimum: 0
+                proved_count:
+                    type: integer
+                    minimum: 0
+                unverifiable_count:
+                    type: integer
+                    minimum: 0
+                duration_ms:
+                    type: number
+                    minimum: 0
