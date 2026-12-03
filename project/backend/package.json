@@ -5,6 +5,8 @@
     "scripts": {
         "contracts:lint": "cd contracts && npx --yes @redocly/cli lint --config redocly.yaml openapi.yaml",
         "db:migrate": "./scripts/migrate-local.sh",
+        "db:seed": "./scripts/seed-local.sh",
+        "db:reset": "rm -rf .wrangler/state && ./scripts/migrate-local.sh && ./scripts/seed-local.sh",
         "db:migrate:remote": "./scripts/migrate-remote.sh",
         "dev": "./scripts/dev-wrangler.sh",
         "deploy": "./scripts/deploy-backend.sh",
