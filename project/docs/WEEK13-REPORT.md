@@ -1,5 +1,7 @@
 # BÁO CÁO TIẾN ĐỘ TUẦN 13 — TRIỂN KHAI API CỐT LÕI (IMPLEMENTATION REVIEW)
 
+> **Lưu ý lịch sử:** Đây là báo cáo lưu trữ tại mốc **Tuần 13** (trước khi hợp nhất về kiến trúc 2 Workers MVC). Từ **Tuần 14**, hệ thống vận hành theo kiến trúc hợp nhất `lexide-backend` + `lexide-frontend` và phạm vi MVP tinh gọn (AI 1 lời gọi đơn) được mô tả tại [`SRS.md`](./SRS.md), [`DESIGN-DECISIONS.md`](./DESIGN-DECISIONS.md) và [`LIMITATIONS.md`](./LIMITATIONS.md).
+
 - **Môn học**: Kiến trúc Hướng dịch vụ (INT3503E_2) — **Nhóm 12**
 - **Dự án**: **LexIDE SOA Linter** (Hệ thống Quản lý & Kiểm lỗi Văn bản Quy phạm Pháp luật theo Kiến trúc Hướng dịch vụ)
 - **Mức độ hoàn thành MVP**: **~50–55% MVP** (hoàn thiện toàn bộ hạ tầng SOA cốt lõi, xác thực RS256 JWKS, quản lý workspace, kho văn bản luật + tách cấu trúc Chương/Điều/Khoản, và giao diện SvelteKit VSCode IDE chạy end-to-end trên Cloudflare Workers + D1; phần `rule-engine-service` Tầng 0 chưng cất, `analysis-orchestrator` và `ai-inference-service` được ghim chung tại `feat/week2-rule-ai-pipeline` cho Tuần 14)

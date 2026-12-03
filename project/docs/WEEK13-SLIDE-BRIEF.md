@@ -1,5 +1,7 @@
 # SLIDE BRIEF — TUẦN 13: TRIỂN KHAI API CỐT LÕI (DÀNH CHO AGENT TẠO SLIDE)
 
+> **Lưu ý lịch sử:** Đây là bản tóm tắt slide lưu trữ của **Tuần 13** (mốc trước khi hợp nhất kiến trúc). Hiện trạng kiến trúc 2 Workers MVC và phạm vi MVP tinh gọn từ **Tuần 14** xem tại [`SRS.md`](./SRS.md) và [`DESIGN-DECISIONS.md`](./DESIGN-DECISIONS.md).
+
 Tài liệu này cung cấp đầy đủ cấu trúc, nội dung, dữ liệu thực và chỉ dẫn thiết kế để tạo bộ **6 slide** (nằm trong chuẩn 5–7 slide của yêu cầu Tuần 13, trọng tâm là **Live Demo**).
 
 ---
