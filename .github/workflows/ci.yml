@@ -30,6 +30,32 @@ jobs:
                     echo "ERROR: Expected exactly 2 Wrangler configs." >&2
                     exit 1
                   fi
+            - name: Assert single unified D1 database binding
+              run: |
+                  python3 -c '
+                  import json, pathlib
+
+                  be = json.loads(pathlib.Path("project/backend/wrangler.jsonc").read_text())
+                  fe = json.loads(pathlib.Path("project/frontend/wrangler.jsonc").read_text())
+
+                  dbs = be.get("d1_databases", [])
+                  assert len(dbs) == 1, f"Expected 1 D1 in backend, got {len(dbs)}"
+                  db = dbs[0]
+                  assert db.get("binding") == "DB", f"Unexpected binding: {db.get(\"binding\")}"
+                  assert db.get("database_name") == "lexide-backend-db", f"Unexpected database_name: {db.get(\"database_name\")}"
+                  db_id = db.get("database_id", "")
+                  assert db_id and db_id != "00000000-0000-0000-0000-000000000000", f"Invalid database_id: {db_id}"
+
+                  fe_dbs = fe.get("d1_databases", [])
+                  assert len(fe_dbs) == 0, f"Expected 0 D1 in frontend, got {len(fe_dbs)}"
+
+                  for script in ["project/backend/scripts/migrate-local.sh", "project/backend/scripts/migrate-remote.sh"]:
+                      txt = pathlib.Path(script).read_text()
+                      assert "lexide-backend-db" in txt, f"{script} missing lexide-backend-db"
+                      assert "lexide-soa-identity-db" not in txt, f"{script} still references lexide-soa-identity-db"
+
+                  print("Verified strictly 1 D1 database instance: lexide-backend-db", db_id)
+                  '
 
     backend-ci:
         name: Backend CI (MVC + OpenAPI + E2E)

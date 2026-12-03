@@ -57,6 +57,29 @@ describe("MVC architecture boundaries", () => {
             }
         }
     });
+
+    test("project uses strictly 1 D1 database instance (lexide-backend-db)", () => {
+        const backendConfig = JSON.parse(
+            readFileSync(join(import.meta.dir, "../wrangler.jsonc"), "utf8"),
+        ) as {
+            d1_databases?: Array<{ binding?: string; database_name?: string; database_id?: string }>;
+        };
+        const frontendConfig = JSON.parse(
+            readFileSync(join(import.meta.dir, "../../frontend/wrangler.jsonc"), "utf8"),
+        ) as {
+            d1_databases?: unknown[];
+        };
+
+        expect(Array.isArray(backendConfig.d1_databases)).toBe(true);
+        expect(backendConfig.d1_databases).toHaveLength(1);
+        const db = backendConfig.d1_databases![0]!;
+        expect(db.binding).toBe("DB");
+        expect(db.database_name).toBe("lexide-backend-db");
+        expect(db.database_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+        expect(db.database_id).not.toBe("00000000-0000-0000-0000-000000000000");
+
+        expect(frontendConfig.d1_databases ?? []).toHaveLength(0);
+    });
 });
 
 describe("MVC Model & View unit tests", () => {

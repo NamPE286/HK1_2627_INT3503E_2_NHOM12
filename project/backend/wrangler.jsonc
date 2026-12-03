@@ -29,8 +29,8 @@
     "d1_databases": [
         {
             "binding": "DB",
-            "database_name": "lexide-soa-identity-db",
-            "database_id": "98705a86-03a1-43f8-aa84-28a15b477380",
+            "database_name": "lexide-backend-db",
+            "database_id": "0a050934-6eea-4b39-86a0-0fe89bf5e904",
             "migrations_dir": "migrations"
         }
     ],

@@ -12,5 +12,5 @@
 
 ## ADR-03: Cloudflare Workers + 1 D1 + 1 KV Runtime (No Docker)
 - **Context**: The entire stack runs on Cloudflare Workers / Wrangler without Docker.
-- **Decision**: `lexide-backend` uses 1 D1 database (`DB` = `lexide-soa-identity-db`), 1 KV namespace (`KV`), and `RATE_LIMITER`. Local dev (`wrangler dev`) and remote deployment share the same `wrangler.jsonc` bindings.
+- **Decision**: `lexide-backend` uses 1 D1 database (`DB` = `lexide-backend-db`), 1 KV namespace (`KV`), and `RATE_LIMITER`. Local dev (`wrangler dev`) and remote deployment share the same `wrangler.jsonc` bindings.
 - **Consequences**: Zero Docker dependency and minimal Cloudflare resource footprint.

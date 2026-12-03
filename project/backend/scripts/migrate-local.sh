@@ -7,7 +7,7 @@ mkdir -p "$STATE_DIR"
 
 echo "Applying local D1 migrations (state: $STATE_DIR)..."
 
-CI=true npx wrangler d1 migrations apply lexide-soa-identity-db \
+CI=true npx wrangler d1 migrations apply lexide-backend-db \
     --local \
     --persist-to "$STATE_DIR" \
     --config "$ROOT_DIR/wrangler.jsonc"

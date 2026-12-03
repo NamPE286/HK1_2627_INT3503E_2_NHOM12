@@ -29,7 +29,7 @@ bun run dev:worker
 
 ## Deploy lên Cloudflare (2 Workers)
 
-1. Chạy migration lên D1 (`lexide-soa-identity-db`) và deploy Backend Worker (`lexide-backend`):
+1. Chạy migration lên D1 (`lexide-backend-db`) và deploy Backend Worker (`lexide-backend`):
    ```bash
    cd project/backend
    ./scripts/migrate-remote.sh

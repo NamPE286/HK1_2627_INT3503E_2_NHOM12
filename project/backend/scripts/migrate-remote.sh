@@ -12,9 +12,9 @@ if grep -q "00000000-0000-0000-0000-000000000000" "$CONFIG_FILE"; then
     exit 1
 fi
 
-echo "Applying remote D1 migrations for lexide-soa-identity-db..."
+echo "Applying remote D1 migrations for lexide-backend-db..."
 
-CI=true npx wrangler d1 migrations apply lexide-soa-identity-db \
+CI=true npx wrangler d1 migrations apply lexide-backend-db \
     --remote \
     --config "$CONFIG_FILE"
 

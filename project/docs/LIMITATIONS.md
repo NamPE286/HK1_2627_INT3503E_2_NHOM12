@@ -1,7 +1,7 @@
 # Phạm vi & Giới hạn hiện tại
 
 ## Kiến trúc 2 Workers (Không chia microservice)
-- `lexide-backend` (`project/backend/wrangler.jsonc`): 1 Worker duy nhất chứa các module `auth`, `workspaces`, `documents`, dùng 1 D1 (`lexide-soa-identity-db`) và 1 KV (`KV`).
+- `lexide-backend` (`project/backend/wrangler.jsonc`): 1 Worker duy nhất chứa các module `auth`, `workspaces`, `documents`, dùng 1 D1 (`lexide-backend-db`) và 1 KV (`KV`).
 - `lexide-frontend` (`project/frontend/wrangler.jsonc`): 1 Worker duy nhất phục vụ SvelteKit SPA + `/config.json`.
 
 ## Phần chưa tích hợp vào bản 2-Worker hiện tại

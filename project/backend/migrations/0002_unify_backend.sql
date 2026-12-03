@@ -1,4 +1,4 @@
--- Unify backend schema on the single D1 database (lexide-soa-identity-db):
+-- Unify backend schema on the single D1 database (lexide-backend-db):
 -- adds documents & document_versions, updates idempotency_keys to scoped PK, drops unused outbox_events.
 
 CREATE TABLE IF NOT EXISTS documents (
