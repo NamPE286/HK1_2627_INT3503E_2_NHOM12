@@ -34,12 +34,13 @@ export const WorkspaceController = {
             owner_user_id: claims.sub,
             created_at: now,
         });
+        c.set("workspaceId", workspaceId);
         return renderWorkspace(c, row, 201, `/api/v1/workspaces/${workspaceId}`);
     },
 
     async get(c: Context<AppEnv>): Promise<Response> {
         const claims = c.get("claims")!;
-        const workspaceId = c.req.param("workspaceId")!;
+        const workspaceId = c.get("workspaceId")!;
         const row = await findWorkspaceForUser(c.env.DB, workspaceId, claims.sub);
         if (!row) {
             return problemResponse(
@@ -55,7 +56,7 @@ export const WorkspaceController = {
 
     async remove(c: Context<AppEnv>): Promise<Response> {
         const claims = c.get("claims")!;
-        const workspaceId = c.req.param("workspaceId")!;
+        const workspaceId = c.get("workspaceId")!;
         const membership = await findMembership(c.env.DB, workspaceId, claims.sub);
         if (!membership.allowed || membership.role !== "OWNER") {
             return problemResponse(c, 403, "forbidden", "Forbidden", "Only workspace OWNER can delete a workspace.");
@@ -66,13 +67,7 @@ export const WorkspaceController = {
     },
 
     async addMember(c: Context<AppEnv>, body: AddMemberInput): Promise<Response> {
-        const claims = c.get("claims")!;
-        const workspaceId = c.req.param("workspaceId")!;
-        const membership = await findMembership(c.env.DB, workspaceId, claims.sub);
-        if (!membership.allowed || membership.role !== "OWNER") {
-            return problemResponse(c, 403, "forbidden", "Forbidden", "Only workspace OWNER can add members.");
-        }
-
+        const workspaceId = c.get("workspaceId")!;
         const target = await findUserByEmail(c.env.DB, body.email);
         if (!target) {
             return problemResponse(c, 404, "user-not-found", "Not Found", "Target user email not found.");

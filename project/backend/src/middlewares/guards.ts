@@ -92,6 +92,7 @@ export const requireWorkspaceAccess = createMiddleware<AppEnv>(async (c, next) =
         );
     }
 
+    c.set("workspaceId", workspaceId);
     const authz = await findMembership(c.env.DB, workspaceId, claims.sub);
     if (!authz.allowed) {
         return problemResponse(
@@ -103,9 +104,26 @@ export const requireWorkspaceAccess = createMiddleware<AppEnv>(async (c, next) =
         );
     }
 
-    c.set("workspaceId", workspaceId);
     if (authz.role) {
         c.set("workspaceRole", authz.role);
+    }
+    await next();
+});
+
+export const requireWorkspaceWrite = createMiddleware<AppEnv>(async (c, next) => {
+    const role = c.get("workspaceRole");
+    if (role !== "OWNER" && role !== "EDITOR") {
+        return problemResponse(c, 403, "forbidden", "Forbidden", "Only workspace OWNER or EDITOR can write documents.");
+    }
+    await next();
+});
+
+export const requireWorkspaceMemberManagement = createMiddleware<AppEnv>(async (c, next) => {
+    const claims = c.get("claims");
+    const workspaceId = c.get("workspaceId");
+    const membership = claims && workspaceId ? await findMembership(c.env.DB, workspaceId, claims.sub) : null;
+    if (!membership?.allowed || membership.role !== "OWNER") {
+        return problemResponse(c, 403, "forbidden", "Forbidden", "Only workspace OWNER can add members.");
     }
     await next();
 });

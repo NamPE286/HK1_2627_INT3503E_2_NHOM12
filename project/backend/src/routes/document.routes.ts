@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { DocumentController } from "../controllers/document.controller";
-import { requireAuth, requireWorkspaceAccess } from "../middlewares/guards";
+import { requireAuth, requireWorkspaceAccess, requireWorkspaceWrite } from "../middlewares/guards";
 import type { AppEnv } from "../types";
 import {
     createDocumentSchema,
@@ -16,18 +16,18 @@ export function createDocumentRoutes(): Hono<AppEnv> {
 
     app.use("*", requireAuth, requireWorkspaceAccess);
 
-    app.post("/", zValidator("json", createDocumentSchema, zodErrorHook), (c) =>
+    app.post("/", requireWorkspaceWrite, zValidator("json", createDocumentSchema, zodErrorHook), (c) =>
         DocumentController.create(c, c.req.valid("json")),
     );
-    app.post("/import", (c) => DocumentController.importFile(c));
+    app.post("/import", requireWorkspaceWrite, (c) => DocumentController.importFile(c));
     app.get("/", zValidator("query", listDocumentsQuerySchema, zodErrorHook), (c) =>
         DocumentController.list(c, c.req.valid("query")),
     );
     app.get("/:id", (c) => DocumentController.get(c));
-    app.put("/:id", zValidator("json", updateDocumentSchema, zodErrorHook), (c) =>
+    app.put("/:id", requireWorkspaceWrite, zValidator("json", updateDocumentSchema, zodErrorHook), (c) =>
         DocumentController.update(c, c.req.valid("json")),
     );
-    app.delete("/:id", (c) => DocumentController.remove(c));
+    app.delete("/:id", requireWorkspaceWrite, (c) => DocumentController.remove(c));
     app.get("/:id/versions", (c) => DocumentController.listVersions(c));
     app.get("/:id/outline", zValidator("query", documentVersionQuerySchema.partial(), zodErrorHook), (c) =>
         DocumentController.getOutline(c, c.req.valid("query")),
