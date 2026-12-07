@@ -1383,6 +1383,112 @@
               }
             }
           ]
+        },
+        {
+          "name": "GET /api/v1/documents?limit=1 (Pagination Page 1)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents?limit=1"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns 1 item with opaque next_cursor\", () => {",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.items).to.have.lengthOf(1);",
+                  "    pm.expect(d.pagination.has_more).to.be.true;",
+                  "    pm.expect(d.pagination.next_cursor).to.be.a(\"string\").and.not.empty;",
+                  "    pm.collectionVariables.set(\"page1_doc_id\", d.items[0].id);",
+                  "    pm.collectionVariables.set(\"doc_next_cursor\", d.pagination.next_cursor);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/documents?limit=1&cursor={{doc_next_cursor}} (Pagination Page 2)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents?limit=1&cursor={{doc_next_cursor}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns next distinct document without duplicates\", () => {",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.items).to.have.lengthOf(1);",
+                  "    pm.expect(d.items[0].id).to.not.eql(pm.collectionVariables.get(\"page1_doc_id\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/documents/:id/outline?version=999 (Missing Version 404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents/{{draft_doc_id}}/outline?version=999"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Content-Type is application/problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.include(\"application/problem+json\"));",
+                  "pm.test(\"Has RFC 9457 ProblemDetails + correlation_id\", () => {",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.status).to.eql(404);",
+                  "    pm.expect(d.correlation_id).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -1508,6 +1614,207 @@
                   "    pm.expect(d.status).to.eql(404);",
                   "    pm.expect(d.title).to.be.a(\"string\");",
                   "    pm.expect(d.detail).to.be.a(\"string\");",
+                  "    pm.expect(d.correlation_id).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/documents?cursor=invalid-cursor (Invalid Cursor 400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents?cursor=invalid-cursor"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Content-Type is application/problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.include(\"application/problem+json\"));",
+                  "pm.test(\"Has RFC 9457 ProblemDetails + correlation_id\", () => {",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.status).to.eql(400);",
+                  "    pm.expect(d.correlation_id).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/documents (Strict Schema Unknown Field 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Strict Probe\",\n  \"kind\": \"DRAFT\",\n  \"content\": \"Điều 1. Test\",\n  \"unknown_extra_field\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Content-Type is application/problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.include(\"application/problem+json\"));",
+                  "pm.test(\"Has RFC 9457 ProblemDetails + correlation_id\", () => {",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.status).to.eql(400);",
+                  "    pm.expect(d.correlation_id).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/documents/import (Wrong Content-Type 415)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents/import",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Wrong Content-Type\",\n  \"kind\": \"DRAFT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 415\", () => pm.response.to.have.status(415));",
+                  "pm.test(\"Content-Type is application/problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.include(\"application/problem+json\"));",
+                  "pm.test(\"Has RFC 9457 ProblemDetails + correlation_id\", () => {",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.status).to.eql(415);",
+                  "    pm.expect(d.correlation_id).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/documents/not-a-uuid (Invalid UUID 400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents/not-a-uuid"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Content-Type is application/problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.include(\"application/problem+json\"));",
+                  "pm.test(\"Has RFC 9457 ProblemDetails + correlation_id\", () => {",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.status).to.eql(400);",
+                  "    pm.expect(d.correlation_id).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/v1/documents/{{draft_doc_id}}/outline?version=0 (Invalid Version 400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents/{{draft_doc_id}}/outline?version=0"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Content-Type is application/problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.include(\"application/problem+json\"));",
+                  "pm.test(\"Has RFC 9457 ProblemDetails + correlation_id\", () => {",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.status).to.eql(400);",
                   "    pm.expect(d.correlation_id).to.be.a(\"string\").and.not.empty;",
                   "});"
                 ]

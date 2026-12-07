@@ -18,7 +18,7 @@ info:
         ## Request Validation Mechanism
         - **Edge validation**: Query parameters and JSON request bodies are validated by `@hono/zod-validator` (`zodErrorHook`) before reaching controllers. Unknown properties are disallowed in the contract (`additionalProperties: false` on input schemas).
         - **Header & path checks**: `requireWorkspaceAccess` validates `X-Workspace-Id` presence and UUID format (`400 missing-workspace` / `400 invalid-workspace-id`).
-        - **Multipart upload validation**: `POST /api/v1/documents/import` accepts `.txt` (UTF-8) and `.docx` (valid ZIP containing `word/document.xml` <= 10 MB uncompressed) and rejects empty extracted text (`400`).
+        - **Multipart upload validation**: `POST /api/v1/documents/import` requires `multipart/form-data` (`415 unsupported-media-type` otherwise), enforces a 5 MB upload cap (`413 payload-too-large`), accepts `.txt` (UTF-8) and `.docx` (ZIP `PK\x03\x04` signature containing `word/document.xml` <= 10 MB uncompressed), and rejects empty extracted text (`400`).
         - **Semantic / domain checks**: Uniqueness, idempotency payload hash checks, and AI content caps (`<= 30,000` chars) return structured RFC 9457 errors (`409` / `422`).
 
         ## Error Handling (RFC 9457 `application/problem+json`)
@@ -26,11 +26,13 @@ info:
 
         | Status | Problem `type` slug (`https://lexide.local/problems/<slug>`) | Trigger |
         |---|---|---|
-        | `400` | `validation-error`, `missing-workspace`, `invalid-workspace-id`, `missing-file`, `invalid-document-file`, `empty-document` | Malformed request, Zod validation failure, invalid/missing header or uploaded file |
+        | `400` | `validation-error`, `missing-workspace`, `invalid-workspace-id`, `malformed-multipart`, `missing-file`, `invalid-document-file`, `empty-document` | Malformed request/multipart, Zod validation failure, invalid/missing header, cursor, UUID, or uploaded file |
         | `401` | `unauthorized`, `invalid-credentials`, `invalid-refresh-token`, `refresh-token-reused`, `refresh-token-expired`, `user-not-found` | Missing/invalid/expired JWT or revoked/reused refresh token |
         | `403` | `forbidden` | Caller lacks workspace membership or required role (`OWNER`/`EDITOR`) |
         | `404` | `not-found`, `user-not-found`, `document-not-found`, `version-not-found` | Unknown route or resource not found in target workspace |
         | `409` | `email-exists`, `idempotency-conflict` | Duplicate email or `Idempotency-Key` reused with a different payload |
+        | `413` | `payload-too-large` | Uploaded file exceeds the 5 MB size limit |
+        | `415` | `unsupported-media-type` | Missing or non-`multipart/form-data` `Content-Type` on file import |
         | `422` | `content-too-large`, `invalid-reference-document` | Valid JSON violating business constraints (e.g., AI review content > 30,000 chars or self-reference) |
         | `429` | `rate-limit-exceeded` | Rate limit exceeded on `/api/*` (300 req/60s per IP; includes `Retry-After`) |
         | `500` | `internal-error` | Unhandled server error (stack traces are never exposed) |
@@ -419,7 +421,7 @@ paths:
             operationId: workspaces.list
             x-implementation-status: implemented
             summary: List workspaces accessible to caller
-            description: Returns active (`status = ACTIVE`) workspaces where the caller is a member, ordered by `created_at DESC` with cursor pagination (`cursor` is the `created_at` timestamp of the last item).
+            description: Returns active (`status = ACTIVE`) workspaces where the caller is a member, ordered by `created_at DESC, id DESC` with opaque base64url keyset cursor pagination (`cursor` encodes `(created_at, id)`).
             parameters:
                 - $ref: "#/components/parameters/LimitParam"
                 - $ref: "#/components/parameters/CursorParam"
@@ -528,6 +530,10 @@ paths:
                     $ref: "#/components/responses/Unauthorized"
                 "403":
                     $ref: "#/components/responses/Forbidden"
+                "413":
+                    $ref: "#/components/responses/PayloadTooLarge"
+                "415":
+                    $ref: "#/components/responses/UnsupportedMediaType"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -549,6 +555,10 @@ paths:
                     $ref: "#/components/responses/Unauthorized"
                 "403":
                     $ref: "#/components/responses/Forbidden"
+                "413":
+                    $ref: "#/components/responses/PayloadTooLarge"
+                "415":
+                    $ref: "#/components/responses/UnsupportedMediaType"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -616,7 +626,7 @@ paths:
             summary: List documents in workspace
             description: |
                 Returns paginated non-deleted documents (`CORPUS` and `DRAFT`) belonging to the workspace in `X-Workspace-Id`, ordered by `updated_at DESC, id DESC`.
-                Supports filtering by `kind` and substring search `q` across `title` and `doc_number`. `cursor` is the UUIDv7 `id` of the last item returned.
+                Supports filtering by `kind` and substring search `q` across `title` and `doc_number`. `cursor` is an opaque base64url keyset cursor encoding `(updated_at, id)` of the last item returned.
             parameters:
                 - $ref: "#/components/parameters/LimitParam"
                 - $ref: "#/components/parameters/CursorParam"
@@ -658,6 +668,10 @@ paths:
                     $ref: "#/components/responses/Unauthorized"
                 "403":
                     $ref: "#/components/responses/Forbidden"
+                "413":
+                    $ref: "#/components/responses/PayloadTooLarge"
+                "415":
+                    $ref: "#/components/responses/UnsupportedMediaType"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -763,8 +777,8 @@ paths:
             x-implementation-status: implemented
             summary: Import a .txt or .docx legal document
             description: |
-                Accepts `multipart/form-data` containing a `.txt` (UTF-8) or `.docx` file (uncompressed `word/document.xml` <= 10 MB), extracts text, parses Vietnamese `CHAPTER -> ARTICLE -> CLAUSE -> POINT` structure, and persists version `1`.
-                Rejects missing files (`400 missing-file`), unsupported extensions or corrupt DOCX archives (`400 invalid-document-file`), and blank documents (`400 empty-document`). Requires `OWNER` or `EDITOR` role.
+                Accepts `multipart/form-data` (`415 unsupported-media-type` if another `Content-Type` is sent) containing a `.txt` (UTF-8) or `.docx` file (<= 5 MB upload limit, valid ZIP `PK\x03\x04` signature, uncompressed `word/document.xml` <= 10 MB), extracts text, parses Vietnamese `CHAPTER -> ARTICLE -> CLAUSE -> POINT` structure, and persists version `1`.
+                Rejects missing files (`400 missing-file`), oversized uploads (`413 payload-too-large`), unsupported extensions or corrupt/fake DOCX archives (`400 invalid-document-file`), and blank documents (`400 empty-document`). Requires `OWNER` or `EDITOR` role.
             requestBody:
                 required: true
                 content:
@@ -818,6 +832,10 @@ paths:
                     $ref: "#/components/responses/Unauthorized"
                 "403":
                     $ref: "#/components/responses/Forbidden"
+                "413":
+                    $ref: "#/components/responses/PayloadTooLarge"
+                "415":
+                    $ref: "#/components/responses/UnsupportedMediaType"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -1378,6 +1396,38 @@ components:
                         status: 409
                         detail: Idempotency-Key reused with different payload.
                         instance: /api/v1/documents
+                        correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+        PayloadTooLarge:
+            description: Uploaded file exceeds the maximum allowed size limit (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+                    example:
+                        type: https://lexide.local/problems/payload-too-large
+                        title: Payload Too Large
+                        status: 413
+                        detail: Uploaded file exceeds the 5 MB size limit.
+                        instance: /api/v1/documents/import
+                        correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+        UnsupportedMediaType:
+            description: Request Content-Type is unsupported for this endpoint (RFC 9457).
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/CorrelationId"
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/ProblemDetails"
+                    example:
+                        type: https://lexide.local/problems/unsupported-media-type
+                        title: Unsupported Media Type
+                        status: 415
+                        detail: Content-Type must be multipart/form-data.
+                        instance: /api/v1/documents/import
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
         UnprocessableEntity:
             description: Well-formed request violating domain or business rules (RFC 9457).

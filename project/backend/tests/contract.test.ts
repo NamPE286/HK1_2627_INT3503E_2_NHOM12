@@ -364,6 +364,31 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         expect(listRes.status).toBe(200);
         assertResponseMatchesContract("/api/v1/documents", "get", "200", "application/json", await listRes.json());
 
+        // 15b. Error contract checks: 400 Bad Request (bad cursor), 415 Unsupported Media Type (import)
+        const badCursorRes = await app.fetch(
+            new Request("http://localhost:8080/api/v1/documents?cursor=invalid-cursor", { headers: wsHeaders }),
+            env,
+        );
+        expect(badCursorRes.status).toBe(400);
+        assertResponseMatchesContract("/api/v1/documents", "get", "400", "application/problem+json", await badCursorRes.json());
+
+        const wrongTypeImportRes = await app.fetch(
+            new Request("http://localhost:8080/api/v1/documents/import", {
+                method: "POST",
+                headers: { ...wsHeaders, "content-type": "application/json" },
+                body: JSON.stringify({ title: "X", kind: "DRAFT" }),
+            }),
+            env,
+        );
+        expect(wrongTypeImportRes.status).toBe(415);
+        assertResponseMatchesContract(
+            "/api/v1/documents/import",
+            "post",
+            "415",
+            "application/problem+json",
+            await wrongTypeImportRes.json(),
+        );
+
         // 16. GET /api/v1/documents/{documentId} (200)
         const getDocRes = await app.fetch(new Request(`http://localhost:8080/api/v1/documents/${docBody.id}`, {
             headers: wsHeaders,

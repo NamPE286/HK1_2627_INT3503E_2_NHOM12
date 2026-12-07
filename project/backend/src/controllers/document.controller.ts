@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { v7 as uuidv7 } from "uuid";
-import { extractUploadedDocumentText } from "../lib/docx";
+import { extractUploadedDocumentText, MAX_UPLOAD_FILE_BYTES } from "../lib/docx";
 import { sha256Hex } from "../lib/hash";
 import { parseVietnameseOutline } from "../lib/outline";
 import {
@@ -105,10 +105,36 @@ export const DocumentController = {
 
     async importFile(c: Context<AppEnv>): Promise<Response> {
         const workspaceId = c.get("workspaceId")!;
-        const form = await c.req.formData();
+        const contentType = c.req.header("content-type") ?? "";
+        if (!contentType.toLowerCase().includes("multipart/form-data")) {
+            return problemResponse(
+                c,
+                415,
+                "unsupported-media-type",
+                "Unsupported Media Type",
+                "Content-Type must be multipart/form-data.",
+            );
+        }
+
+        let form: FormData;
+        try {
+            form = await c.req.formData();
+        } catch {
+            return problemResponse(c, 400, "malformed-multipart", "Bad Request", "Malformed multipart/form-data payload.");
+        }
+
         const file = form.get("file");
         if (!(file instanceof File)) {
             return problemResponse(c, 400, "missing-file", "Missing File", "Form field 'file' is required.");
+        }
+        if (file.size > MAX_UPLOAD_FILE_BYTES) {
+            return problemResponse(
+                c,
+                413,
+                "payload-too-large",
+                "Payload Too Large",
+                "Uploaded file exceeds the 5 MB size limit.",
+            );
         }
 
         const parsedFields = importFieldsSchema.safeParse({
