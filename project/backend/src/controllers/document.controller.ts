@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { v7 as uuidv7 } from "uuid";
+import { AiUnavailableError, MAX_AI_REVIEW_CONTENT_CHARS, requestAiLegalReview } from "../lib/ai-client";
 import { extractUploadedDocumentText, MAX_UPLOAD_FILE_BYTES } from "../lib/docx";
 import { sha256Hex } from "../lib/hash";
 import { parseVietnameseOutline } from "../lib/outline";
@@ -17,6 +18,7 @@ import { findIdempotency } from "../models/idempotency.model";
 import type { AppEnv } from "../types";
 import {
     importFieldsSchema,
+    type AiReviewInput,
     type CreateDocumentInput,
     type DocumentVersionQuery,
     type ListDocumentsQuery,
@@ -25,6 +27,7 @@ import {
 import { renderCachedJson } from "../views/common.view";
 import {
     formatDocument,
+    renderAiReview,
     renderDocument,
     renderDocumentDeleted,
     renderDocumentList,
@@ -285,5 +288,95 @@ export const DocumentController = {
             return problemResponse(c, 404, "version-not-found", "Version Not Found", `Version ${query.version} does not exist.`);
         }
         return renderDocumentOutline(c, existing.id, ver.version, ver.outline_json);
+    },
+
+    async aiReview(c: Context<AppEnv>, body: AiReviewInput): Promise<Response> {
+        const workspaceId = c.get("workspaceId")!;
+        const existing = await findDocumentById(c.env.DB, workspaceId, c.req.param("id")!);
+        if (!existing) {
+            return problemResponse(
+                c,
+                404,
+                "document-not-found",
+                "Document Not Found",
+                "Document does not exist in this workspace.",
+            );
+        }
+
+        let referenceDoc: DocumentRow | null = null;
+        if (body.reference_document_id) {
+            if (body.reference_document_id === existing.id) {
+                return problemResponse(
+                    c,
+                    422,
+                    "invalid-reference-document",
+                    "Unprocessable Entity",
+                    "reference_document_id must not match the target document.",
+                );
+            }
+            referenceDoc = await findDocumentById(c.env.DB, workspaceId, body.reference_document_id);
+            if (!referenceDoc) {
+                return problemResponse(
+                    c,
+                    404,
+                    "document-not-found",
+                    "Document Not Found",
+                    "Reference document does not exist in this workspace.",
+                );
+            }
+        }
+
+        const totalChars = existing.content.length + (referenceDoc?.content.length ?? 0);
+        if (totalChars > MAX_AI_REVIEW_CONTENT_CHARS) {
+            return problemResponse(
+                c,
+                422,
+                "content-too-large",
+                "Unprocessable Entity",
+                "Combined document content exceeds the 30,000 character limit for AI review.",
+            );
+        }
+
+        try {
+            const review = await requestAiLegalReview(
+                {
+                    apiUrl: c.env.AI_API_URL,
+                    apiKey: c.env.AI_API_KEY,
+                    model: c.env.AI_MODEL,
+                },
+                {
+                    document: {
+                        title: existing.title,
+                        kind: existing.kind,
+                        docNumber: existing.doc_number,
+                        content: existing.content,
+                    },
+                    referenceDocument: referenceDoc
+                        ? {
+                              title: referenceDoc.title,
+                              kind: referenceDoc.kind,
+                              docNumber: referenceDoc.doc_number,
+                              content: referenceDoc.content,
+                          }
+                        : null,
+                    instruction: body.instruction,
+                },
+            );
+
+            return renderAiReview(c, {
+                document_id: existing.id,
+                version: existing.version,
+                reference_document_id: referenceDoc?.id ?? null,
+                model: review.model,
+                summary: review.summary,
+                issues: review.issues,
+                reviewed_at: new Date().toISOString(),
+            });
+        } catch (error) {
+            if (error instanceof AiUnavailableError) {
+                return problemResponse(c, 503, "ai-unavailable", "Service Unavailable", error.message);
+            }
+            throw error;
+        }
     },
 };

@@ -66,7 +66,15 @@ export const importFieldsSchema = z.object({
     issuing_body: z.string().trim().min(1).max(200).optional(),
 });
 
+export const aiReviewSchema = z
+    .object({
+        instruction: z.string().trim().min(1).max(500).optional(),
+        reference_document_id: z.string().uuid("Reference document ID must be a valid UUID.").optional(),
+    })
+    .strict();
+
 export type CreateDocumentInput = z.infer<typeof createDocumentSchema>;
 export type UpdateDocumentInput = z.infer<typeof updateDocumentSchema>;
 export type ListDocumentsQuery = z.infer<typeof listDocumentsQuerySchema>;
 export type DocumentVersionQuery = z.infer<typeof documentVersionQuerySchema>;
+export type AiReviewInput = z.infer<typeof aiReviewSchema>;

@@ -1,6 +1,6 @@
 import Ajv2020 from "ajv/dist/2020";
 import addFormats from "ajv-formats";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
 import yaml from "js-yaml";
 import { readFileSync } from "node:fs";
@@ -149,6 +149,7 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
             ["/api/v1/documents/import", "post", "201"],
             ["/api/v1/documents/{documentId}", "put", "200"],
             ["/api/v1/documents/{documentId}", "delete", "200"],
+            ["/api/v1/documents/{documentId}/ai-review", "post", "200"],
         ] as const) {
             const responses = doc.paths[path][method].responses;
             expect(responses[success]).toBeDefined();
@@ -180,7 +181,7 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         }
 
         expect([...runtimeRoutes].sort()).toEqual([...specImplemented].sort());
-        expect([...specPlanned]).toEqual(["POST /api/v1/documents/{param}/ai-review"]);
+        expect([...specPlanned]).toEqual([]);
     });
 
     test("all OpenAPI request, response, and error examples conform to their JSON Schemas", () => {
@@ -233,7 +234,7 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         }
     });
 
-    test("all 22 implemented endpoints and error shapes conform to OpenAPI 3.1 schemas", async () => {
+    test("all 23 implemented endpoints and error shapes conform to OpenAPI 3.1 schemas", async () => {
         const app = createApp();
         const env = {
             DB: createTestD1(migrationSql),
@@ -510,6 +511,95 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
             "404",
             "application/problem+json",
             await missingVerRes.json(),
+        );
+
+        // 19b. POST /api/v1/documents/{documentId}/ai-review (200 + 422 + 503)
+        const aiEnv = {
+            ...env,
+            AI_API_URL: "https://llm.example.test/v1/chat/completions",
+            AI_API_KEY: "contract-ai-key",
+            AI_MODEL: "gemini-2.5-flash",
+        };
+        const aiFetchSpy = spyOn(globalThis, "fetch").mockImplementation((async () =>
+            new Response(
+                JSON.stringify({
+                    model: "gemini-2.5-flash",
+                    choices: [
+                        {
+                            message: {
+                                content: JSON.stringify({
+                                    summary: "Dự thảo rõ ràng, có 1 điểm cần rà soát.",
+                                    issues: [
+                                        {
+                                            severity: "WARNING",
+                                            category: "AMBIGUITY",
+                                            location: "Điều 1, Khoản 1",
+                                            line: 2,
+                                            message: "Cần làm rõ đối tượng áp dụng.",
+                                            suggestion: "Bổ sung đối tượng áp dụng cụ thể.",
+                                        },
+                                    ],
+                                }),
+                            },
+                        },
+                    ],
+                }),
+                { status: 200, headers: { "content-type": "application/json" } },
+            )) as unknown as typeof fetch);
+        try {
+            const aiOkRes = await app.request(
+                `/api/v1/documents/${docBody.id}/ai-review`,
+                {
+                    method: "POST",
+                    headers: { ...wsHeaders, "content-type": "application/json" },
+                    body: JSON.stringify({ instruction: "Kiểm tra tính rõ ràng" }),
+                },
+                aiEnv,
+            );
+            expect(aiOkRes.status).toBe(200);
+            assertResponseMatchesContract(
+                "/api/v1/documents/{documentId}/ai-review",
+                "post",
+                "200",
+                "application/json",
+                await aiOkRes.json(),
+            );
+        } finally {
+            aiFetchSpy.mockRestore();
+        }
+
+        const aiSelfRefRes = await app.request(
+            `/api/v1/documents/${docBody.id}/ai-review`,
+            {
+                method: "POST",
+                headers: { ...wsHeaders, "content-type": "application/json" },
+                body: JSON.stringify({ reference_document_id: docBody.id }),
+            },
+            aiEnv,
+        );
+        await assertProblem(
+            aiSelfRefRes,
+            "/api/v1/documents/{documentId}/ai-review",
+            "post",
+            422,
+            "INVALID_REFERENCE_DOCUMENT",
+        );
+
+        const aiUnavailableRes = await app.request(
+            `/api/v1/documents/${docBody.id}/ai-review`,
+            {
+                method: "POST",
+                headers: { ...wsHeaders, "content-type": "application/json" },
+                body: JSON.stringify({}),
+            },
+            env,
+        );
+        await assertProblem(
+            aiUnavailableRes,
+            "/api/v1/documents/{documentId}/ai-review",
+            "post",
+            503,
+            "AI_UNAVAILABLE",
         );
 
         // 20. DELETE /api/v1/documents/{documentId} (200)

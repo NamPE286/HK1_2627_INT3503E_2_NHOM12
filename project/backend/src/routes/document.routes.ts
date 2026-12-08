@@ -4,13 +4,14 @@ import { DocumentController } from "../controllers/document.controller";
 import { requireAuth, requireWorkspaceAccess, requireWorkspaceWrite } from "../middlewares/guards";
 import type { AppEnv } from "../types";
 import {
+    aiReviewSchema,
     createDocumentSchema,
     documentIdParamSchema,
     documentVersionQuerySchema,
     listDocumentsQuerySchema,
     updateDocumentSchema,
 } from "../validators/document.validator";
-import { zodErrorHook } from "../views/problem.view";
+import { problemResponse, zodErrorHook } from "../views/problem.view";
 
 export function createDocumentRoutes(): Hono<AppEnv> {
     const app = new Hono<AppEnv>();
@@ -43,6 +44,27 @@ export function createDocumentRoutes(): Hono<AppEnv> {
         zValidator("param", documentIdParamSchema, zodErrorHook),
         zValidator("query", documentVersionQuerySchema.partial(), zodErrorHook),
         (c) => DocumentController.getOutline(c, c.req.valid("query")),
+    );
+    app.post(
+        "/:id/ai-review",
+        requireWorkspaceWrite,
+        zValidator("param", documentIdParamSchema, zodErrorHook),
+        async (c) => {
+            const raw = await c.req.text();
+            let parsed: unknown = {};
+            if (raw.trim().length > 0) {
+                try {
+                    parsed = JSON.parse(raw);
+                } catch {
+                    return problemResponse(c, 400, "malformed-json", "Bad Request", "Request body must contain valid JSON.");
+                }
+            }
+            const result = aiReviewSchema.safeParse(parsed);
+            if (!result.success) {
+                return zodErrorHook(result, c)!;
+            }
+            return DocumentController.aiReview(c, result.data);
+        },
     );
 
     return app;

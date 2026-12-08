@@ -7,8 +7,7 @@ info:
         Single source of truth for all HTTP endpoints, schemas, validation rules, and error contracts of **LexIDE** (`lexide-backend` on Cloudflare Workers + Hono + Zod + D1 + KV).
 
         ## Implementation Status
-        - **Implemented (17 paths / 22 operations, `x-implementation-status: implemented`)**: System discovery/health/JWKS, RS256 Auth + Refresh Token Rotation, Multi-Workspace RBAC, and Versioned Legal Document Library (`.txt`/`.docx` import + Vietnamese outline parser).
-        - **Planned Week 14 MVP (1 path / 1 operation, `x-implementation-status: planned-mvp`)**: Stateless 1-call AI Legal Review (`POST /api/v1/documents/{documentId}/ai-review`) — single synchronous external LLM call with ~15s timeout, no async jobs/queues/DB tables.
+        - **Implemented (18 paths / 23 operations, `x-implementation-status: implemented`)**: System discovery/health/JWKS, RS256 Auth + Refresh Token Rotation, Multi-Workspace RBAC, Versioned Legal Document Library (`.txt`/`.docx` import + Vietnamese outline parser), and Stateless 1-call AI Legal Review (`POST /api/v1/documents/{documentId}/ai-review`).
 
         ## Authentication & Workspace Isolation
         - Protected endpoints require `Authorization: Bearer <RS256_JWT>` verified against the active RSA public key published at `/.well-known/jwks.json`.
@@ -36,7 +35,7 @@ info:
         | `422` | `content-too-large`, `invalid-reference-document` | Valid JSON violating business constraints (e.g., AI review content > 30,000 chars or self-reference) |
         | `429` | `rate-limit-exceeded` | Rate limit exceeded on `/api/*` (300 req/60s per IP; includes `Retry-After`) |
         | `500` | `internal-error` | Unhandled server error (stack traces are never exposed) |
-        | `503` | `not-ready`, `ai-service-unavailable` | D1/KV readiness failure or external AI provider timeout/outage |
+        | `503` | `not-ready`, `ai-unavailable` | D1/KV readiness failure or external AI provider unconfigured/error/timeout |
 
         ## Pagination, Idempotency & Versioning
         - **Cursor pagination**: Collection endpoints accept `limit` (`1..100`, default `20`) and `cursor`, returning `{ items, pagination: { limit, next_cursor, has_more } }`.
@@ -63,7 +62,7 @@ tags:
     - name: Documents
       description: Legal corpus documents, drafts, .txt/.docx import, versioning, and Vietnamese outline parsing
     - name: AI Review
-      description: Stateless 1-call AI legal document review (Planned Week 14 MVP)
+      description: Stateless 1-call AI legal document review
 
 paths:
     /:
@@ -1113,16 +1112,14 @@ paths:
             tags:
                 - AI Review
             operationId: documents.aiReview
-            x-implementation-status: planned-mvp
-            summary: "[Planned MVP — Week 14] Run stateless 1-call AI legal review"
+            x-implementation-status: implemented
+            summary: Run stateless 1-call AI legal review
             description: |
-                **Planned Week 14 MVP endpoint (not yet implemented in backend runtime).**
-
-                Executes **1 single synchronous external LLM API call** (server timeout ~15s, stateless — no DB persistence, no background jobs/queues, no RAG) to review the target document for structural defects, legal ambiguity, potential conflicts, or drafting issues.
+                Executes **1 single synchronous external LLM API call** (server timeout 15s, stateless — no DB persistence, no background jobs/queues, no RAG) to review the target document for structural defects, legal ambiguity, potential conflicts, or drafting issues.
                 - **Authorization**: Requires `OWNER` or `EDITOR` role in `X-Workspace-Id` (`VIEWER` receives `403 Forbidden`).
                 - **Optional cross-check**: Supply `reference_document_id` (UUID of another document in the same workspace; self-reference returns `422 invalid-reference-document`; missing or cross-workspace reference returns `404 document-not-found`).
                 - **Input cap**: Combined document content length must not exceed `30,000` characters (`422 content-too-large`).
-                - **Failure mode**: If the external AI provider is unconfigured, errors, or times out, returns `503 Service Unavailable` (`ai-service-unavailable`, RFC 9457).
+                - **Failure mode**: If the external AI provider is unconfigured, errors, returns malformed JSON, or times out, returns `503 Service Unavailable` (`ai-unavailable`, RFC 9457).
             requestBody:
                 required: false
                 content:
@@ -2390,7 +2387,7 @@ components:
 
         AiReviewRequest:
             type: object
-            description: Optional request options for the stateless 1-call AI legal review (Planned Week 14 MVP).
+            description: Optional request options for the stateless 1-call AI legal review.
             additionalProperties: false
             properties:
                 instruction:
@@ -2441,7 +2438,7 @@ components:
 
         AiReviewResponse:
             type: object
-            description: Stateless 1-call AI legal review response (Planned Week 14 MVP).
+            description: Stateless 1-call AI legal review response.
             required:
                 - document_id
                 - version

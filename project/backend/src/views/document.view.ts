@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import type { AiReviewResponse } from "../../contracts/types";
 import type { DocumentRow, DocumentVersionSummaryRow } from "../models/document.model";
 import type { AppEnv, OutlineNode } from "../types";
 
@@ -79,4 +80,8 @@ export function renderDocumentOutline(
         },
         200,
     );
+}
+
+export function renderAiReview(c: Context<AppEnv>, payload: AiReviewResponse): Response {
+    return c.json(payload, 200);
 }

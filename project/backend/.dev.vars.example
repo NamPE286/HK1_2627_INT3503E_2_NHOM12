@@ -1,0 +1,5 @@
+# Local Cloudflare Workers secrets for Wrangler dev (copy to .dev.vars; NEVER commit real keys)
+# OpenAI-compatible Chat Completions endpoint (e.g. Gemini OpenAI-compat, OpenAI, OpenRouter, Groq)
+AI_API_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+AI_API_KEY=replace-with-your-api-key
+AI_MODEL=gemini-2.5-flash

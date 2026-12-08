@@ -26,6 +26,9 @@ export interface Env {
     FRONTEND_URL?: string;
     ACCESS_TOKEN_TTL_SECONDS?: string;
     REFRESH_TOKEN_TTL_SECONDS?: string;
+    AI_API_URL?: string;
+    AI_API_KEY?: string;
+    AI_MODEL?: string;
 }
 
 export interface VerifiedJwtClaims {

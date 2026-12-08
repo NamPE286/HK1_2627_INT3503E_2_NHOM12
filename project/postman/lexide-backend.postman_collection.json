@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b6a3b7d1-1c0a-4a51-9b6d-7c9f48b20000",
     "name": "LexIDE Backend & Frontend API (2-Worker MVC)",
-    "description": "End-to-end Postman Collection covering all 22 backend endpoints, frontend /config.json, idempotency, refresh token rotation + reuse detection, workspace RBAC, versioned legal documents, .txt import, Vietnamese outline parsing, RFC 9457 negative probes, and cleanup.",
+    "description": "End-to-end Postman Collection covering all 23 backend endpoints, frontend /config.json, idempotency, refresh token rotation + reuse detection, workspace RBAC, versioned legal documents, .txt import, Vietnamese outline parsing, stateless AI legal review, RFC 9457 negative probes, and cleanup.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -1516,6 +1516,68 @@
               }
             }
           ]
+        },
+        {
+          "name": "POST /api/v1/documents/:id/ai-review (200 or 503 if AI unconfigured)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents/{{draft_doc_id}}/ai-review",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Kiểm tra tính rõ ràng và mâu thuẫn mức phạt.\",\n  \"reference_document_id\": \"{{corpus_doc_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (AI configured) or 503 (AI unconfigured)\", () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Returns structured AiReviewResponse\", () => {",
+                  "        const d = pm.response.json();",
+                  "        pm.expect(d.document_id).to.eql(pm.collectionVariables.get(\"draft_doc_id\"));",
+                  "        pm.expect(d.reference_document_id).to.eql(pm.collectionVariables.get(\"corpus_doc_id\"));",
+                  "        pm.expect(d.version).to.be.a(\"number\").and.at.least(1);",
+                  "        pm.expect(d.model).to.be.a(\"string\").and.not.empty;",
+                  "        pm.expect(d.summary).to.be.a(\"string\").and.not.empty;",
+                  "        pm.expect(d.issues).to.be.an(\"array\");",
+                  "        pm.expect(d.reviewed_at).to.be.a(\"string\").and.not.empty;",
+                  "    });",
+                  "} else {",
+                  "    pm.test(\"Returns 503 AI_UNAVAILABLE Problem Details\", () => {",
+                  "        const problem = pm.response.json();",
+                  "        pm.expect(problem.status).to.eql(503);",
+                  "        pm.expect(problem.code).to.eql(\"AI_UNAVAILABLE\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -1832,8 +1894,102 @@
                   "    pm.expect(problem.code).to.eql(\"FORBIDDEN\");",
                   "    pm.expect(problem.correlation_id).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(problem.correlation_id).to.eql(pm.response.headers.get(\"X-Correlation-Id\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/documents/:id/ai-review (Viewer Forbidden 403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents/{{draft_doc_id}}/ai-review",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Kiểm tra nhanh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"VIEWER cannot run AI review\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Returns FORBIDDEN Problem Details\", () => {",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(403);",
+                  "    pm.expect(problem.code).to.eql(\"FORBIDDEN\");",
                   "});",
                   "pm.collectionVariables.unset(\"viewer_access_token\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/v1/documents/:id/ai-review (Self-Reference 422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspace_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/documents/{{draft_doc_id}}/ai-review",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference_document_id\": \"{{draft_doc_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Returns INVALID_REFERENCE_DOCUMENT Problem Details\", () => {",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(422);",
+                  "    pm.expect(problem.code).to.eql(\"INVALID_REFERENCE_DOCUMENT\");",
+                  "});"
                 ]
               }
             }
