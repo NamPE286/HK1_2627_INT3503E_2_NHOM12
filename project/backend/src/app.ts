@@ -9,7 +9,8 @@ import type { AppEnv } from "./types";
 export function createApp(): Hono<AppEnv> {
     const app = new Hono<AppEnv>();
 
-    app.use("*", requestId({ headerName: "X-Correlation-Id" }));
+    app.use("*", requestId({ headerName: "X-Correlation-Id", limitLength: 128 }));
+    app.use("*", requestLogger);
     app.use("*", cors({
         origin: (origin, c) => {
             const allowed = c.env.ALLOWED_ORIGIN?.trim();
@@ -21,7 +22,6 @@ export function createApp(): Hono<AppEnv> {
         exposeHeaders: ["X-Correlation-Id", "Location", "Retry-After"],
         maxAge: 86400,
     }));
-    app.use("*", requestLogger);
     app.use("/api/*", rateLimit);
 
     registerRoutes(app);

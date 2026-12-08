@@ -21,12 +21,14 @@ export function problemResponse(
         detail,
         instance: new URL(c.req.url).pathname,
         correlation_id: correlationId,
+        code: slug.replaceAll("-", "_").toUpperCase(),
         ...(opts?.errors ? { errors: opts.errors } : {}),
     };
     return c.newResponse(JSON.stringify(body), status as never, {
+        ...opts?.extraHeaders,
         "content-type": "application/problem+json; charset=utf-8",
         "x-correlation-id": correlationId,
-        ...(opts?.extraHeaders ?? {}),
+        ...(status === 401 ? { "www-authenticate": "Bearer" } : {}),
     });
 }
 
