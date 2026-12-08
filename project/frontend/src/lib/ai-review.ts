@@ -2,6 +2,39 @@ import type { LegalDocument, ProblemDetails } from "./types";
 
 export const AI_REVIEW_INSTRUCTION_MAX = 500;
 
+export interface AiReviewPreset {
+    id: string;
+    label: string;
+    instruction: string;
+}
+
+export const AI_REVIEW_PRESETS: readonly AiReviewPreset[] = [
+    {
+        id: "structure",
+        label: "Cấu trúc VBQPPL",
+        instruction:
+            "Kiểm tra cấu trúc văn bản quy phạm pháp luật (Chương, Điều, Khoản, Điểm), đánh số liên tục và tính đầy đủ của căn cứ, hiệu lực thi hành.",
+    },
+    {
+        id: "conflict",
+        label: "Mâu thuẫn văn bản nền",
+        instruction:
+            "Rà soát mâu thuẫn, chồng chéo về thẩm quyền, mức phạt, thời hạn và định nghĩa so với văn bản nền hoặc giữa các điều khoản trong dự thảo.",
+    },
+    {
+        id: "ambiguity",
+        label: "Từ ngữ mơ hồ",
+        instruction:
+            "Phát hiện các cụm từ định tính, mơ hồ, thiếu tiêu chí định lượng (như kịp thời, phù hợp, nghiêm trọng, cần thiết) và đề xuất diễn đạt rõ ràng.",
+    },
+    {
+        id: "drafting",
+        label: "Kỹ thuật soạn thảo",
+        instruction:
+            "Rà soát kỹ thuật trình bày, tính thống nhất thuật ngữ pháp lý, dẫn chiếu điều khoản và lỗi diễn đạt theo Nghị định 30/2020/NĐ-CP.",
+    },
+] as const;
+
 const reviewedAtFormatter = new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short",
     timeStyle: "medium",

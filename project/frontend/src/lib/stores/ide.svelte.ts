@@ -1,4 +1,8 @@
-import { AI_REVIEW_INSTRUCTION_MAX, formatAiReviewError } from "$lib/ai-review";
+import {
+    AI_REVIEW_INSTRUCTION_MAX,
+    formatAiReviewError,
+    type AiReviewPreset,
+} from "$lib/ai-review";
 import { ApiClient } from "$lib/api";
 import { SAMPLE_DRAFT } from "$lib/sample-draft";
 import type {
@@ -58,6 +62,10 @@ export class IdeStore {
     aiReviewBusy = $state(false);
     aiReviewResults = $state<Record<string, AiReviewResponse>>({});
     aiReviewError = $state<string | null>(null);
+    aiReviewInstruction = $state("");
+
+    // Client-side version content cache (per documentId -> version -> content)
+    versionContents = $state<Record<string, Record<number, string>>>({});
 
     private jumpHandler: ((line: number) => void) | null = null;
 
@@ -129,6 +137,20 @@ export class IdeStore {
         this.versions = [];
         this.aiReviewResults = {};
         this.aiReviewError = null;
+        this.aiReviewInstruction = "";
+        this.versionContents = {};
+    }
+
+    cacheVersionContent(docId: string, version: number, content: string) {
+        this.versionContents = {
+            ...this.versionContents,
+            [docId]: { ...(this.versionContents[docId] ?? {}), [version]: content },
+        };
+    }
+
+    applyAiReviewPreset(preset: AiReviewPreset) {
+        this.aiReviewInstruction = preset.instruction.slice(0, AI_REVIEW_INSTRUCTION_MAX);
+        if (this.aiReviewError) this.aiReviewError = null;
     }
 
     async logout() {
@@ -213,6 +235,7 @@ export class IdeStore {
             this.tabs = [...this.tabs, tab];
             this.activeTabId = tab.id;
             this.outline = doc.outline ?? [];
+            this.cacheVersionContent(doc.id, doc.version, doc.content);
             await this.loadVersions(doc.id);
         }
     }
@@ -264,10 +287,14 @@ export class IdeStore {
     async saveActiveTab() {
         const target = this.activeTab;
         if (!target || !target.dirty) return;
-        const { id, title, content } = target;
+        const { id, title, content, version: prevVersion, savedContent: prevSaved } = target;
         const res = await this.api.updateDocument(id, title, content);
         if (res.ok && res.data) {
             const updated = res.data;
+            if (!this.versionContents[id]?.[prevVersion]) {
+                this.cacheVersionContent(id, prevVersion, prevSaved);
+            }
+            this.cacheVersionContent(id, updated.version, content);
             const tab = this.tabs.find((t) => t.id === id);
             if (tab) {
                 tab.version = updated.version;
@@ -302,6 +329,8 @@ export class IdeStore {
             this.closeTab(id);
             const { [id]: _removed, ...restReviews } = this.aiReviewResults;
             this.aiReviewResults = restReviews;
+            const { [id]: _removedCache, ...restVersions } = this.versionContents;
+            this.versionContents = restVersions;
             this.documents = this.documents.filter((d) => d.id !== id);
             this.searchResults = this.searchResults.filter((d) => d.id !== id);
         }

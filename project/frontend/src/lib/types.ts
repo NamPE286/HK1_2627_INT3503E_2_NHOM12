@@ -36,6 +36,10 @@ export interface DocumentVersion {
     title?: string;
     content?: string;
     content_hash: string;
+    article_count?: number;
+    clause_count?: number;
+    point_count?: number;
+    change_note?: string | null;
     created_at: string;
 }
 

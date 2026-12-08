@@ -1,12 +1,17 @@
 <script lang="ts">
     import { AlertCircle, LoaderCircle, Sparkles, X } from "lucide-svelte";
-    import { AI_REVIEW_INSTRUCTION_MAX, getReferenceDocuments } from "$lib/ai-review";
+    import {
+        AI_REVIEW_INSTRUCTION_MAX,
+        AI_REVIEW_PRESETS,
+        getReferenceDocuments,
+        type AiReviewPreset,
+    } from "$lib/ai-review";
     import { ide, type IdeStore } from "$lib/stores/ide.svelte";
 
     let { store = ide }: { store?: IdeStore } = $props();
 
-    let instruction = $state("");
     let referenceDocumentId = $state("");
+    let instructionInput = $state<HTMLInputElement | null>(null);
 
     let referenceDocs = $derived(
         getReferenceDocuments(store.documents, store.activeTabId, store.activeWorkspaceId),
@@ -18,10 +23,15 @@
         }
     });
 
+    function selectPreset(preset: AiReviewPreset) {
+        store.applyAiReviewPreset(preset);
+        instructionInput?.focus();
+    }
+
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
         await store.runAiReview({
-            instruction,
+            instruction: store.aiReviewInstruction,
             reference_document_id: referenceDocumentId || undefined,
         });
     }
@@ -33,12 +43,13 @@
             <div class="field instruction-field">
                 <label class="field-label" for="ai-review-instruction">Hướng dẫn</label>
                 <input
+                    bind:this={instructionInput}
                     id="ai-review-instruction"
                     name="instruction"
                     type="text"
                     class="ide-input compact-input"
                     maxlength={AI_REVIEW_INSTRUCTION_MAX}
-                    bind:value={instruction}
+                    bind:value={store.aiReviewInstruction}
                     placeholder="Tuỳ chọn (≤ 500 ký tự), VD: kiểm tra mâu thuẫn mức phạt…"
                     aria-describedby="ai-review-instruction-count"
                     oninput={() => {
@@ -46,7 +57,7 @@
                     }}
                 />
                 <span id="ai-review-instruction-count" class="char-count" aria-live="off">
-                    {instruction.length}/{AI_REVIEW_INSTRUCTION_MAX}
+                    {store.aiReviewInstruction.length}/{AI_REVIEW_INSTRUCTION_MAX}
                 </span>
             </div>
 
@@ -89,6 +100,23 @@
                 </span>
             {/if}
         </form>
+
+        <div class="preset-row" role="group" aria-label="Mẫu hướng dẫn rà soát nhanh">
+            <span class="preset-label">Mẫu nhanh:</span>
+            {#each AI_REVIEW_PRESETS as preset (preset.id)}
+                {@const isActive = store.aiReviewInstruction.trim() === preset.instruction}
+                <button
+                    type="button"
+                    class="preset-chip"
+                    class:active={isActive}
+                    aria-pressed={isActive}
+                    disabled={store.aiReviewBusy}
+                    onclick={() => selectPreset(preset)}
+                >
+                    {preset.label}
+                </button>
+            {/each}
+        </div>
 
         {#if store.aiReviewError}
             <div class="error-banner" role="alert">
@@ -176,6 +204,40 @@
         font-size: 10px;
         color: var(--warn);
         white-space: nowrap;
+    }
+    .preset-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+    .preset-label {
+        font-size: 10px;
+        color: var(--text-muted);
+        white-space: nowrap;
+    }
+    .preset-chip {
+        padding: 2px 7px;
+        font-size: 10px;
+        line-height: 1.4;
+        border-radius: 2px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        color: var(--text);
+        white-space: nowrap;
+    }
+    .preset-chip:hover:not(:disabled) {
+        background: var(--bg-active);
+        color: var(--text-bright);
+    }
+    .preset-chip.active {
+        background: var(--accent-btn);
+        border-color: var(--accent);
+        color: var(--text-bright);
+    }
+    .preset-chip:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
     }
     .error-banner {
         display: flex;

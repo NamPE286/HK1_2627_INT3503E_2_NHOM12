@@ -1,6 +1,7 @@
 <script lang="ts">
     import { AlertCircle, X } from "lucide-svelte";
     import { formatReviewedAt } from "$lib/ai-review";
+    import VersionDiff from "$lib/components/VersionDiff.svelte";
     import { ide, type BottomTab, type IdeStore } from "$lib/stores/ide.svelte";
     import type { AiReviewIssue } from "$lib/types";
 
@@ -10,6 +11,8 @@
     let problemLogs = $derived(store.logs.filter((l) => l.problem));
     let aiIssues = $derived(store.activeAiReview?.issues ?? []);
     let problemsCount = $derived(aiIssues.length + problemLogs.length);
+    let diffFromId = $state("");
+    let diffToId = $state("");
 </script>
 
 {#snippet issueBody(issue: AiReviewIssue)}
@@ -183,25 +186,39 @@
                 {/if}
             </div>
         {:else if store.bottomTab === "VERSIONS"}
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Version</th>
-                            <th>Hash</th>
-                            <th>Created At</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each store.versions as ver (ver.version)}
+            <div class="versions-split">
+                <div class="table-wrap versions-list">
+                    <table>
+                        <thead>
                             <tr>
-                                <td>v{ver.version}</td>
-                                <td class="mono">{ver.content_hash}</td>
-                                <td>{ver.created_at}</td>
+                                <th scope="col">Version</th>
+                                <th scope="col">Hash</th>
+                                <th scope="col">Created At</th>
                             </tr>
-                        {/each}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {#each store.versions as ver (ver.version)}
+                                {@const verId = `v${ver.version}`}
+                                <tr class:selected-ver={diffFromId === verId}>
+                                    <td>
+                                        <button
+                                            type="button"
+                                            class="ver-btn"
+                                            onclick={() => {
+                                                diffFromId = verId;
+                                            }}
+                                        >
+                                            v{ver.version}
+                                        </button>
+                                    </td>
+                                    <td class="mono">{ver.content_hash.slice(0, 12)}</td>
+                                    <td>{ver.created_at}</td>
+                                </tr>
+                            {/each}
+                        </tbody>
+                    </table>
+                </div>
+                <VersionDiff {store} bind:selectedFromId={diffFromId} bind:selectedToId={diffToId} />
             </div>
         {/if}
 
@@ -435,6 +452,28 @@
         margin: 0;
         padding: 10px;
         color: var(--text-muted);
+    }
+    .versions-split {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        overflow: hidden;
+    }
+    .versions-list {
+        flex: 0 0 280px;
+        border-right: 1px solid var(--border);
+    }
+    .versions-list tbody tr.selected-ver {
+        background: var(--bg-active);
+    }
+    .ver-btn {
+        color: var(--accent-link);
+        font-weight: 500;
+        text-align: left;
+    }
+    .ver-btn:hover {
+        text-decoration: underline;
     }
     .problem-drawer {
         width: 340px;
