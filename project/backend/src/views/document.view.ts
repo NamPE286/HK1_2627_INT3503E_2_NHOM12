@@ -1,7 +1,7 @@
 import type { Context } from "hono";
-import type { AiReviewResponse } from "../../contracts/types";
-import type { DocumentRow, DocumentVersionSummaryRow } from "../models/document.model";
-import type { AppEnv, OutlineNode } from "../types";
+import type { DocumentRow } from "../models/document.model";
+import type { AppEnv, OutlineNode, PaginationMeta } from "../types";
+import { renderJson, renderList } from "./common.view";
 
 export function formatDocument(row: DocumentRow, includeContent: boolean) {
     const base = {
@@ -36,34 +36,15 @@ export function renderDocument(
     status: 200 | 201,
     location?: string,
 ): Response {
-    const headers = location ? { location } : undefined;
-    return c.json(formatDocument(row, true), status, headers);
+    return renderJson(c, formatDocument(row, true), status, location);
 }
 
-export function renderDocumentList(
-    c: Context<AppEnv>,
-    rows: DocumentRow[],
-    pagination: { limit: number; next_cursor: string | null; has_more: boolean },
-): Response {
-    return c.json(
-        {
-            items: rows.map((r) => formatDocument(r, false)),
-            pagination,
-        },
-        200,
+export function renderDocumentList(c: Context<AppEnv>, rows: DocumentRow[], pagination: PaginationMeta): Response {
+    return renderList(
+        c,
+        rows.map((r) => formatDocument(r, false)),
+        pagination,
     );
-}
-
-export function renderDocumentDeleted(c: Context<AppEnv>, id: string): Response {
-    return c.json({ deleted: true, id }, 200);
-}
-
-export function renderDocumentVersions(
-    c: Context<AppEnv>,
-    documentId: string,
-    items: DocumentVersionSummaryRow[],
-): Response {
-    return c.json({ document_id: documentId, items }, 200);
 }
 
 export function renderDocumentOutline(
@@ -72,16 +53,9 @@ export function renderDocumentOutline(
     version: number,
     outlineJson: string,
 ): Response {
-    return c.json(
-        {
-            document_id: documentId,
-            version,
-            outline: JSON.parse(outlineJson) as OutlineNode[],
-        },
-        200,
-    );
-}
-
-export function renderAiReview(c: Context<AppEnv>, payload: AiReviewResponse): Response {
-    return c.json(payload, 200);
+    return renderJson(c, {
+        document_id: documentId,
+        version,
+        outline: JSON.parse(outlineJson) as OutlineNode[],
+    });
 }

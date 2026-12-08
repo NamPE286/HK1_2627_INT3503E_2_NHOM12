@@ -1,32 +1,36 @@
 import type { Context } from "hono";
 import type { PublicJwk } from "../lib/crypto";
 import type { AppEnv } from "../types";
+import { renderJson } from "./common.view";
+
+const SERVICE_NAME = "lexide-backend";
+const SERVICE_VERSION = "1.0.0";
 
 export function renderRoot(c: Context<AppEnv>, frontendUrl: string | null): Response {
-    return c.json({
-        service: "lexide-backend",
-        version: "1.0.0",
+    return renderJson(c, {
+        service: SERVICE_NAME,
+        version: SERVICE_VERSION,
         status: "ok",
         frontend_url: frontendUrl,
     });
 }
 
 export function renderHealthz(c: Context<AppEnv>): Response {
-    return c.json({
+    return renderJson(c, {
         status: "ok",
-        service: "lexide-backend",
-        version: "1.0.0",
+        service: SERVICE_NAME,
+        version: SERVICE_VERSION,
     });
 }
 
 export function renderReady(c: Context<AppEnv>, checks: { db: string; jwks: string }): Response {
-    return c.json({
+    return renderJson(c, {
         status: "ready",
-        service: "lexide-backend",
+        service: SERVICE_NAME,
         checks,
-    }, 200);
+    });
 }
 
 export function renderJwks(c: Context<AppEnv>, publicJwk: PublicJwk): Response {
-    return c.json({ keys: [publicJwk] }, 200);
+    return renderJson(c, { keys: [publicJwk] });
 }

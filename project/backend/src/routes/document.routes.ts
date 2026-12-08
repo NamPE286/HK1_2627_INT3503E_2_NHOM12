@@ -1,7 +1,7 @@
-import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { DocumentController } from "../controllers/document.controller";
 import { requireAuth, requireWorkspaceAccess, requireWorkspaceWrite } from "../middlewares/guards";
+import { validate } from "../middlewares/validate";
 import type { AppEnv } from "../types";
 import {
     aiReviewSchema,
@@ -18,37 +18,37 @@ export function createDocumentRoutes(): Hono<AppEnv> {
 
     app.use("*", requireAuth, requireWorkspaceAccess);
 
-    app.post("/", requireWorkspaceWrite, zValidator("json", createDocumentSchema, zodErrorHook), (c) =>
+    app.post("/", requireWorkspaceWrite, validate("json", createDocumentSchema), (c) =>
         DocumentController.create(c, c.req.valid("json")),
     );
     app.post("/import", requireWorkspaceWrite, (c) => DocumentController.importFile(c));
-    app.get("/", zValidator("query", listDocumentsQuerySchema, zodErrorHook), (c) =>
+    app.get("/", validate("query", listDocumentsQuerySchema), (c) =>
         DocumentController.list(c, c.req.valid("query")),
     );
-    app.get("/:id", zValidator("param", documentIdParamSchema, zodErrorHook), (c) => DocumentController.get(c));
+    app.get("/:id", validate("param", documentIdParamSchema), (c) => DocumentController.get(c));
     app.put(
         "/:id",
         requireWorkspaceWrite,
-        zValidator("param", documentIdParamSchema, zodErrorHook),
-        zValidator("json", updateDocumentSchema, zodErrorHook),
+        validate("param", documentIdParamSchema),
+        validate("json", updateDocumentSchema),
         (c) => DocumentController.update(c, c.req.valid("json")),
     );
-    app.delete("/:id", requireWorkspaceWrite, zValidator("param", documentIdParamSchema, zodErrorHook), (c) =>
+    app.delete("/:id", requireWorkspaceWrite, validate("param", documentIdParamSchema), (c) =>
         DocumentController.remove(c),
     );
-    app.get("/:id/versions", zValidator("param", documentIdParamSchema, zodErrorHook), (c) =>
+    app.get("/:id/versions", validate("param", documentIdParamSchema), (c) =>
         DocumentController.listVersions(c),
     );
     app.get(
         "/:id/outline",
-        zValidator("param", documentIdParamSchema, zodErrorHook),
-        zValidator("query", documentVersionQuerySchema.partial(), zodErrorHook),
+        validate("param", documentIdParamSchema),
+        validate("query", documentVersionQuerySchema.partial()),
         (c) => DocumentController.getOutline(c, c.req.valid("query")),
     );
     app.post(
         "/:id/ai-review",
         requireWorkspaceWrite,
-        zValidator("param", documentIdParamSchema, zodErrorHook),
+        validate("param", documentIdParamSchema),
         async (c) => {
             const raw = await c.req.text();
             let parsed: unknown = {};

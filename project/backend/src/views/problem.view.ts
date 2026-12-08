@@ -19,7 +19,7 @@ export function problemResponse(
         title,
         status,
         detail,
-        instance: new URL(c.req.url).pathname,
+        instance: c.req.path,
         correlation_id: correlationId,
         code: slug.replaceAll("-", "_").toUpperCase(),
         ...(opts?.errors ? { errors: opts.errors } : {}),

@@ -2,7 +2,6 @@ import type { Context } from "hono";
 import { findUserByEmail } from "../models/user.model";
 import {
     createWorkspaceWithOwner,
-    findMembership,
     findWorkspaceForUser,
     listWorkspacesForUser,
     softDeleteWorkspace,
@@ -10,8 +9,9 @@ import {
 } from "../models/workspace.model";
 import type { AppEnv } from "../types";
 import type { AddMemberInput, CreateWorkspaceInput, ListWorkspacesQuery } from "../validators/workspace.validator";
+import { renderJson } from "../views/common.view";
 import { problemResponse } from "../views/problem.view";
-import { renderWorkspace, renderWorkspaceList, renderWorkspaceMember } from "../views/workspace.view";
+import { renderWorkspace, renderWorkspaceList } from "../views/workspace.view";
 
 export const WorkspaceController = {
     async list(c: Context<AppEnv>, query: ListWorkspacesQuery): Promise<Response> {
@@ -55,14 +55,7 @@ export const WorkspaceController = {
     },
 
     async remove(c: Context<AppEnv>): Promise<Response> {
-        const claims = c.get("claims")!;
-        const workspaceId = c.get("workspaceId")!;
-        const membership = await findMembership(c.env.DB, workspaceId, claims.sub);
-        if (!membership.allowed || membership.role !== "OWNER") {
-            return problemResponse(c, 403, "forbidden", "Forbidden", "Only workspace OWNER can delete a workspace.");
-        }
-
-        await softDeleteWorkspace(c.env.DB, workspaceId);
+        await softDeleteWorkspace(c.env.DB, c.get("workspaceId")!);
         return c.body(null, 204);
     },
 
@@ -81,13 +74,17 @@ export const WorkspaceController = {
             created_at: now,
         });
 
-        return renderWorkspaceMember(c, {
-            workspace_id: workspaceId,
-            user_id: target.id,
-            email: target.email,
-            full_name: target.full_name,
-            role: body.role,
-            created_at: now,
-        });
+        return renderJson(
+            c,
+            {
+                workspace_id: workspaceId,
+                user_id: target.id,
+                email: target.email,
+                full_name: target.full_name,
+                role: body.role,
+                created_at: now,
+            },
+            201,
+        );
     },
 };

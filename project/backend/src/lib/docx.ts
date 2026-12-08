@@ -3,6 +3,20 @@ import { strFromU8, unzipSync } from "fflate";
 
 export const MAX_UPLOAD_FILE_BYTES = 5 * 1024 * 1024; // 5 MB uploaded file guard
 export const MAX_DOCX_XML_BYTES = 10 * 1024 * 1024; // 10 MB uncompressed XML guard
+const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04] as const;
+
+export class UploadTooLargeError extends Error {
+    constructor() {
+        super("Uploaded file exceeds the 5 MB size limit.");
+        this.name = "UploadTooLargeError";
+    }
+}
+
+export function assertWithinUploadLimit(byteLength: number): void {
+    if (byteLength > MAX_UPLOAD_FILE_BYTES) {
+        throw new UploadTooLargeError();
+    }
+}
 
 const xmlParser = new XMLParser({
     preserveOrder: true,
@@ -13,72 +27,43 @@ const xmlParser = new XMLParser({
 
 type OrderedXmlNode = Record<string, unknown>;
 
-function collectParagraphText(nodes: unknown, out: string[]): void {
-    if (!Array.isArray(nodes)) {
-        return;
-    }
+function walkXml(nodes: unknown, visit: (entry: OrderedXmlNode) => boolean): void {
+    if (!Array.isArray(nodes)) return;
     for (const item of nodes) {
-        if (!item || typeof item !== "object") {
-            continue;
-        }
+        if (!item || typeof item !== "object") continue;
         const entry = item as OrderedXmlNode;
-        if ("#text" in entry && typeof entry["#text"] === "string") {
+        if (visit(entry)) continue;
+        for (const [key, value] of Object.entries(entry)) {
+            if (key !== ":@" && Array.isArray(value)) {
+                walkXml(value, visit);
+            }
+        }
+    }
+}
+
+function collectParagraphText(nodes: unknown): string {
+    const out: string[] = [];
+    walkXml(nodes, (entry) => {
+        if (typeof entry["#text"] === "string") {
             out.push(entry["#text"]);
-            continue;
+            return true;
         }
         if ("w:br" in entry || "w:cr" in entry) {
             out.push("\n");
-            continue;
+            return true;
         }
         if ("w:tab" in entry) {
             out.push("\t");
-            continue;
+            return true;
         }
-        for (const [key, value] of Object.entries(entry)) {
-            if (key !== ":@" && Array.isArray(value)) {
-                collectParagraphText(value, out);
-            }
-        }
-    }
-}
-
-function findParagraphs(nodes: unknown, paragraphs: string[]): void {
-    if (!Array.isArray(nodes)) {
-        return;
-    }
-    for (const item of nodes) {
-        if (!item || typeof item !== "object") {
-            continue;
-        }
-        const entry = item as OrderedXmlNode;
-        if ("w:p" in entry) {
-            const chunks: string[] = [];
-            collectParagraphText(entry["w:p"], chunks);
-            const text = chunks.join("").replace(/\r\n?/g, "\n").trim();
-            if (text) {
-                paragraphs.push(text);
-            }
-            continue;
-        }
-        for (const [key, value] of Object.entries(entry)) {
-            if (key !== ":@" && Array.isArray(value)) {
-                findParagraphs(value, paragraphs);
-            }
-        }
-    }
+        return false;
+    });
+    return out.join("").replace(/\r\n?/g, "\n").trim();
 }
 
 export function extractDocxText(bytes: Uint8Array): string {
-    if (bytes.byteLength > MAX_UPLOAD_FILE_BYTES) {
-        throw new Error("DOCX file exceeds the 5 MB size limit.");
-    }
-    if (
-        bytes.length < 4 ||
-        bytes[0] !== 0x50 ||
-        bytes[1] !== 0x4b ||
-        bytes[2] !== 0x03 ||
-        bytes[3] !== 0x04
-    ) {
+    assertWithinUploadLimit(bytes.byteLength);
+    if (!ZIP_MAGIC.every((b, i) => bytes[i] === b)) {
         throw new Error("Invalid DOCX file: missing ZIP signature (PK\\x03\\x04).");
     }
     const files = unzipSync(bytes, {
@@ -88,16 +73,18 @@ export function extractDocxText(bytes: Uint8Array): string {
     if (!docXml || docXml.byteLength > MAX_DOCX_XML_BYTES) {
         throw new Error("DOCX archive is missing word/document.xml or exceeds size limit.");
     }
-    const parsed = xmlParser.parse(strFromU8(docXml)) as unknown;
     const paragraphs: string[] = [];
-    findParagraphs(parsed, paragraphs);
+    walkXml(xmlParser.parse(strFromU8(docXml)) as unknown, (entry) => {
+        if (!("w:p" in entry)) return false;
+        const text = collectParagraphText(entry["w:p"]);
+        if (text) paragraphs.push(text);
+        return true;
+    });
     return paragraphs.join("\n");
 }
 
 export async function extractUploadedDocumentText(file: File): Promise<string> {
-    if (file.size > MAX_UPLOAD_FILE_BYTES) {
-        throw new Error("Uploaded file exceeds the 5 MB size limit.");
-    }
+    assertWithinUploadLimit(file.size);
     const name = file.name.toLowerCase();
     if (name.endsWith(".txt")) {
         return await file.text();

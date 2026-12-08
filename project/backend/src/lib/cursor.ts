@@ -1,47 +1,53 @@
-export interface KeysetCursor {
-    t: string;
-    id: string;
-}
+import { base64url } from "jose";
+import { z } from "zod";
 
-/**
- * Encode a keyset pagination pair (timestamp, id) as a URL-safe base64 token.
- */
+const keysetCursorSchema = z
+    .object({
+        t: z.string().min(10).refine((v) => !Number.isNaN(Date.parse(v))),
+        id: z.string().trim().min(1).max(64),
+    })
+    .strict();
+
+export type KeysetCursor = z.infer<typeof keysetCursorSchema>;
+
 export function encodeKeysetCursor(t: string, id: string): string {
-    const json = JSON.stringify({ t, id });
-    return btoa(json).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    return base64url.encode(JSON.stringify({ t, id }));
 }
 
-/**
- * Decode and validate an opaque base64url keyset cursor.
- * Returns null if the cursor is malformed or missing valid (t, id) fields.
- */
 export function decodeKeysetCursor(raw: string): KeysetCursor | null {
     if (!raw || raw.length > 128 || !/^[A-Za-z0-9_-]+$/.test(raw)) {
         return null;
     }
-
     try {
-        const padded = raw.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(raw.length / 4) * 4, "=");
-        const parsed = JSON.parse(atob(padded)) as unknown;
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            return null;
-        }
-        const keys = Object.keys(parsed);
-        if (keys.length !== 2 || !keys.includes("t") || !keys.includes("id")) {
-            return null;
-        }
-        const { t, id } = parsed as { t: unknown; id: unknown };
-        if (typeof t !== "string" || typeof id !== "string") {
-            return null;
-        }
-        if (t.length < 10 || Number.isNaN(Date.parse(t))) {
-            return null;
-        }
-        if (id.trim().length === 0 || id.length > 64) {
-            return null;
-        }
-        return { t, id };
+        const text = new TextDecoder().decode(base64url.decode(raw));
+        const parsed = keysetCursorSchema.safeParse(JSON.parse(text));
+        return parsed.success ? parsed.data : null;
     } catch {
         return null;
     }
+}
+
+export function resolveKeysetCursor(cursor?: KeysetCursor | string): KeysetCursor | null {
+    if (!cursor) return null;
+    if (typeof cursor !== "string") return cursor;
+    const decoded = decodeKeysetCursor(cursor);
+    if (!decoded) {
+        throw new Error("Invalid pagination cursor.");
+    }
+    return decoded;
+}
+
+export function paginateKeysetRows<T extends { id: string }>(
+    results: T[],
+    limit: number,
+    getTimestamp: (row: T) => string,
+): { rows: T[]; hasMore: boolean; nextCursor: string | null } {
+    const hasMore = results.length > limit;
+    const rows = hasMore ? results.slice(0, limit) : results;
+    const last = rows[rows.length - 1];
+    return {
+        rows,
+        hasMore,
+        nextCursor: hasMore && last ? encodeKeysetCursor(getTimestamp(last), last.id) : null,
+    };
 }

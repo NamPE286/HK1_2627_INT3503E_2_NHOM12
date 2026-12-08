@@ -1,7 +1,8 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono, type Context } from "hono";
 import { WorkspaceController } from "../controllers/workspace.controller";
-import { requireAuth, requireWorkspaceMemberManagement } from "../middlewares/guards";
+import { requireAuth, requireWorkspaceOwner } from "../middlewares/guards";
+import { validate } from "../middlewares/validate";
 import type { AppEnv } from "../types";
 import {
     addMemberSchema,
@@ -9,7 +10,7 @@ import {
     listWorkspacesQuerySchema,
     workspaceIdParamSchema,
 } from "../validators/workspace.validator";
-import { problemResponse, zodErrorHook } from "../views/problem.view";
+import { problemResponse } from "../views/problem.view";
 
 const validateWorkspaceId = zValidator("param", workspaceIdParamSchema, (result, c: Context<AppEnv>) => {
     if (!result.success) {
@@ -21,22 +22,26 @@ const validateWorkspaceId = zValidator("param", workspaceIdParamSchema, (result,
 export function createWorkspaceRoutes(): Hono<AppEnv> {
     const app = new Hono<AppEnv>();
 
-    app.use("/api/v1/workspaces", requireAuth);
-    app.use("/api/v1/workspaces/*", requireAuth);
+    app.use("*", requireAuth);
 
-    app.get("/api/v1/workspaces", zValidator("query", listWorkspacesQuerySchema, zodErrorHook), (c) =>
+    app.get("/", validate("query", listWorkspacesQuerySchema), (c) =>
         WorkspaceController.list(c, c.req.valid("query")),
     );
-    app.post("/api/v1/workspaces", zValidator("json", createWorkspaceSchema, zodErrorHook), (c) =>
+    app.post("/", validate("json", createWorkspaceSchema), (c) =>
         WorkspaceController.create(c, c.req.valid("json")),
     );
-    app.get("/api/v1/workspaces/:workspaceId", validateWorkspaceId, (c) => WorkspaceController.get(c));
-    app.delete("/api/v1/workspaces/:workspaceId", validateWorkspaceId, (c) => WorkspaceController.remove(c));
-    app.post(
-        "/api/v1/workspaces/:workspaceId/members",
+    app.get("/:workspaceId", validateWorkspaceId, (c) => WorkspaceController.get(c));
+    app.delete(
+        "/:workspaceId",
         validateWorkspaceId,
-        requireWorkspaceMemberManagement,
-        zValidator("json", addMemberSchema, zodErrorHook),
+        requireWorkspaceOwner("Only workspace OWNER can delete a workspace."),
+        (c) => WorkspaceController.remove(c),
+    );
+    app.post(
+        "/:workspaceId/members",
+        validateWorkspaceId,
+        requireWorkspaceOwner("Only workspace OWNER can add members."),
+        validate("json", addMemberSchema),
         (c) => WorkspaceController.addMember(c, c.req.valid("json")),
     );
 

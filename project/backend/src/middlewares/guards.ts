@@ -5,6 +5,8 @@ import { findMembership } from "../models/workspace.model";
 import type { AppEnv } from "../types";
 import { problemResponse } from "../views/problem.view";
 
+const BEARER_RE = /^Bearer\s+(\S+)$/;
+
 export const rateLimit = createMiddleware<AppEnv>(async (c, next) => {
     const limiter = c.env.RATE_LIMITER;
     if (!limiter) {
@@ -29,8 +31,8 @@ export const rateLimit = createMiddleware<AppEnv>(async (c, next) => {
 });
 
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
-    const authHeader = c.req.header("authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
+    const match = BEARER_RE.exec(c.req.header("authorization")?.trim() ?? "");
+    if (!match) {
         return problemResponse(
             c,
             401,
@@ -40,18 +42,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
         );
     }
 
-    const token = authHeader.slice(7).trim();
-    if (!token) {
-        return problemResponse(
-            c,
-            401,
-            "unauthorized",
-            "Unauthorized",
-            "Valid RS256 Bearer token is required.",
-        );
-    }
-
-    const claims = await verifyRs256Jwt(c.env.KV, token);
+    const claims = await verifyRs256Jwt(c.env.KV, match[1]!);
     if (!claims) {
         return problemResponse(
             c,
@@ -118,12 +109,14 @@ export const requireWorkspaceWrite = createMiddleware<AppEnv>(async (c, next) =>
     await next();
 });
 
-export const requireWorkspaceMemberManagement = createMiddleware<AppEnv>(async (c, next) => {
-    const claims = c.get("claims");
-    const workspaceId = c.get("workspaceId");
-    const membership = claims && workspaceId ? await findMembership(c.env.DB, workspaceId, claims.sub) : null;
-    if (!membership?.allowed || membership.role !== "OWNER") {
-        return problemResponse(c, 403, "forbidden", "Forbidden", "Only workspace OWNER can add members.");
-    }
-    await next();
-});
+export function requireWorkspaceOwner(detail: string) {
+    return createMiddleware<AppEnv>(async (c, next) => {
+        const claims = c.get("claims");
+        const workspaceId = c.get("workspaceId");
+        const membership = claims && workspaceId ? await findMembership(c.env.DB, workspaceId, claims.sub) : null;
+        if (!membership?.allowed || membership.role !== "OWNER") {
+            return problemResponse(c, 403, "forbidden", "Forbidden", detail);
+        }
+        await next();
+    });
+}

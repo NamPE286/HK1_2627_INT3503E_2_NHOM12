@@ -1,7 +1,8 @@
 import type { Context } from "hono";
 import { v7 as uuidv7 } from "uuid";
+import type { AiReviewResponse } from "../../contracts/types";
 import { AiUnavailableError, MAX_AI_REVIEW_CONTENT_CHARS, requestAiLegalReview } from "../lib/ai-client";
-import { extractUploadedDocumentText, MAX_UPLOAD_FILE_BYTES } from "../lib/docx";
+import { assertWithinUploadLimit, extractUploadedDocumentText, UploadTooLargeError } from "../lib/docx";
 import { sha256Hex } from "../lib/hash";
 import { parseVietnameseOutline } from "../lib/outline";
 import {
@@ -14,7 +15,6 @@ import {
     updateDocumentWithVersion,
     type DocumentRow,
 } from "../models/document.model";
-import { findIdempotency } from "../models/idempotency.model";
 import type { AppEnv } from "../types";
 import {
     importFieldsSchema,
@@ -24,17 +24,22 @@ import {
     type ListDocumentsQuery,
     type UpdateDocumentInput,
 } from "../validators/document.validator";
-import { renderCachedJson } from "../views/common.view";
-import {
-    formatDocument,
-    renderAiReview,
-    renderDocument,
-    renderDocumentDeleted,
-    renderDocumentList,
-    renderDocumentOutline,
-    renderDocumentVersions,
-} from "../views/document.view";
+import { renderJson } from "../views/common.view";
+import { formatDocument, renderDocument, renderDocumentList, renderDocumentOutline } from "../views/document.view";
 import { problemResponse, zodErrorHook } from "../views/problem.view";
+import { checkIdempotency } from "./idempotency";
+
+async function loadDocumentOr404(
+    c: Context<AppEnv>,
+    documentId = c.req.param("id")!,
+    notFoundDetail = "Document does not exist in this workspace.",
+): Promise<{ doc: DocumentRow; error?: undefined } | { doc?: undefined; error: Response }> {
+    const doc = await findDocumentById(c.env.DB, c.get("workspaceId")!, documentId);
+    if (!doc) {
+        return { error: problemResponse(c, 404, "document-not-found", "Document Not Found", notFoundDetail) };
+    }
+    return { doc };
+}
 
 async function buildNewDocumentRow(workspaceId: string, input: CreateDocumentInput): Promise<DocumentRow> {
     const now = new Date().toISOString();
@@ -65,25 +70,9 @@ async function buildNewDocumentRow(workspaceId: string, input: CreateDocumentInp
 export const DocumentController = {
     async create(c: Context<AppEnv>, body: CreateDocumentInput): Promise<Response> {
         const workspaceId = c.get("workspaceId")!;
-        const idemKey = c.req.header("idempotency-key")?.trim();
-        const scope = `workspace:${workspaceId}:POST:/api/v1/documents`;
-
-        let payloadHash: string | undefined;
-        if (idemKey) {
-            payloadHash = await sha256Hex(JSON.stringify(body));
-            const existing = await findIdempotency(c.env.DB, scope, idemKey);
-            if (existing) {
-                if (existing.payload_hash !== payloadHash) {
-                    return problemResponse(
-                        c,
-                        409,
-                        "idempotency-conflict",
-                        "Idempotency Conflict",
-                        "Idempotency-Key reused with different payload.",
-                    );
-                }
-                return renderCachedJson(c, existing.response_body, existing.status_code);
-            }
+        const idem = await checkIdempotency(c, `workspace:${workspaceId}:POST:/api/v1/documents`, JSON.stringify(body));
+        if (idem.replay) {
+            return idem.replay;
         }
 
         const row = await buildNewDocumentRow(workspaceId, body);
@@ -91,11 +80,9 @@ export const DocumentController = {
         await createDocumentWithVersion(
             c.env.DB,
             row,
-            idemKey && payloadHash
+            idem.pending
                 ? {
-                    scope,
-                    idem_key: idemKey,
-                    payload_hash: payloadHash,
+                    ...idem.pending,
                     status_code: 201,
                     response_body: JSON.stringify(formatted),
                     created_at: row.created_at,
@@ -130,14 +117,13 @@ export const DocumentController = {
         if (!(file instanceof File)) {
             return problemResponse(c, 400, "missing-file", "Missing File", "Form field 'file' is required.");
         }
-        if (file.size > MAX_UPLOAD_FILE_BYTES) {
-            return problemResponse(
-                c,
-                413,
-                "payload-too-large",
-                "Payload Too Large",
-                "Uploaded file exceeds the 5 MB size limit.",
-            );
+        try {
+            assertWithinUploadLimit(file.size);
+        } catch (error) {
+            if (error instanceof UploadTooLargeError) {
+                return problemResponse(c, 413, "payload-too-large", "Payload Too Large", error.message);
+            }
+            throw error;
         }
 
         const parsedFields = importFieldsSchema.safeParse({
@@ -155,6 +141,9 @@ export const DocumentController = {
         try {
             content = await extractUploadedDocumentText(file);
         } catch (error) {
+            if (error instanceof UploadTooLargeError) {
+                return problemResponse(c, 413, "payload-too-large", "Payload Too Large", error.message);
+            }
             return problemResponse(
                 c,
                 400,
@@ -185,30 +174,15 @@ export const DocumentController = {
     },
 
     async get(c: Context<AppEnv>): Promise<Response> {
-        const doc = await findDocumentById(c.env.DB, c.get("workspaceId")!, c.req.param("id")!);
-        if (!doc) {
-            return problemResponse(
-                c,
-                404,
-                "document-not-found",
-                "Document Not Found",
-                "Document does not exist in this workspace.",
-            );
-        }
-        return renderDocument(c, doc, 200);
+        const loaded = await loadDocumentOr404(c);
+        if (loaded.error) return loaded.error;
+        return renderDocument(c, loaded.doc, 200);
     },
 
     async update(c: Context<AppEnv>, body: UpdateDocumentInput): Promise<Response> {
-        const existing = await findDocumentById(c.env.DB, c.get("workspaceId")!, c.req.param("id")!);
-        if (!existing) {
-            return problemResponse(
-                c,
-                404,
-                "document-not-found",
-                "Document Not Found",
-                "Document does not exist in this workspace.",
-            );
-        }
+        const loaded = await loadDocumentOr404(c);
+        if (loaded.error) return loaded.error;
+        const existing = loaded.doc;
 
         const now = new Date().toISOString();
         const nextContent = body.content ?? existing.content;
@@ -238,46 +212,23 @@ export const DocumentController = {
     },
 
     async remove(c: Context<AppEnv>): Promise<Response> {
-        const existing = await findDocumentById(c.env.DB, c.get("workspaceId")!, c.req.param("id")!);
-        if (!existing) {
-            return problemResponse(
-                c,
-                404,
-                "document-not-found",
-                "Document Not Found",
-                "Document does not exist in this workspace.",
-            );
-        }
-        await softDeleteDocument(c.env.DB, existing.workspace_id, existing.id, new Date().toISOString());
-        return renderDocumentDeleted(c, existing.id);
+        const loaded = await loadDocumentOr404(c);
+        if (loaded.error) return loaded.error;
+        await softDeleteDocument(c.env.DB, loaded.doc.workspace_id, loaded.doc.id, new Date().toISOString());
+        return renderJson(c, { deleted: true, id: loaded.doc.id });
     },
 
     async listVersions(c: Context<AppEnv>): Promise<Response> {
-        const existing = await findDocumentById(c.env.DB, c.get("workspaceId")!, c.req.param("id")!);
-        if (!existing) {
-            return problemResponse(
-                c,
-                404,
-                "document-not-found",
-                "Document Not Found",
-                "Document does not exist in this workspace.",
-            );
-        }
-        const items = await listDocumentVersions(c.env.DB, existing.id);
-        return renderDocumentVersions(c, existing.id, items);
+        const loaded = await loadDocumentOr404(c);
+        if (loaded.error) return loaded.error;
+        const items = await listDocumentVersions(c.env.DB, loaded.doc.id);
+        return renderJson(c, { document_id: loaded.doc.id, items });
     },
 
     async getOutline(c: Context<AppEnv>, query: Partial<DocumentVersionQuery>): Promise<Response> {
-        const existing = await findDocumentById(c.env.DB, c.get("workspaceId")!, c.req.param("id")!);
-        if (!existing) {
-            return problemResponse(
-                c,
-                404,
-                "document-not-found",
-                "Document Not Found",
-                "Document does not exist in this workspace.",
-            );
-        }
+        const loaded = await loadDocumentOr404(c);
+        if (loaded.error) return loaded.error;
+        const existing = loaded.doc;
 
         if (!query.version || query.version === existing.version) {
             return renderDocumentOutline(c, existing.id, existing.version, existing.outline_json);
@@ -291,17 +242,9 @@ export const DocumentController = {
     },
 
     async aiReview(c: Context<AppEnv>, body: AiReviewInput): Promise<Response> {
-        const workspaceId = c.get("workspaceId")!;
-        const existing = await findDocumentById(c.env.DB, workspaceId, c.req.param("id")!);
-        if (!existing) {
-            return problemResponse(
-                c,
-                404,
-                "document-not-found",
-                "Document Not Found",
-                "Document does not exist in this workspace.",
-            );
-        }
+        const loaded = await loadDocumentOr404(c);
+        if (loaded.error) return loaded.error;
+        const existing = loaded.doc;
 
         let referenceDoc: DocumentRow | null = null;
         if (body.reference_document_id) {
@@ -314,16 +257,13 @@ export const DocumentController = {
                     "reference_document_id must not match the target document.",
                 );
             }
-            referenceDoc = await findDocumentById(c.env.DB, workspaceId, body.reference_document_id);
-            if (!referenceDoc) {
-                return problemResponse(
-                    c,
-                    404,
-                    "document-not-found",
-                    "Document Not Found",
-                    "Reference document does not exist in this workspace.",
-                );
-            }
+            const refLoaded = await loadDocumentOr404(
+                c,
+                body.reference_document_id,
+                "Reference document does not exist in this workspace.",
+            );
+            if (refLoaded.error) return refLoaded.error;
+            referenceDoc = refLoaded.doc;
         }
 
         const totalChars = existing.content.length + (referenceDoc?.content.length ?? 0);
@@ -363,7 +303,7 @@ export const DocumentController = {
                 },
             );
 
-            return renderAiReview(c, {
+            const payload: AiReviewResponse = {
                 document_id: existing.id,
                 version: existing.version,
                 reference_document_id: referenceDoc?.id ?? null,
@@ -371,7 +311,8 @@ export const DocumentController = {
                 summary: review.summary,
                 issues: review.issues,
                 reviewed_at: new Date().toISOString(),
-            });
+            };
+            return renderJson(c, payload);
         } catch (error) {
             if (error instanceof AiUnavailableError) {
                 return problemResponse(c, 503, "ai-unavailable", "Service Unavailable", error.message);

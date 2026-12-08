@@ -1,15 +1,8 @@
-export type DocumentKind = "CORPUS" | "DRAFT";
+import type { DocumentKind, OutlineNode, PaginationMeta } from "../contracts/types";
 
-export type OutlineNodeKind = "CHAPTER" | "ARTICLE" | "CLAUSE" | "POINT";
+export type { DocumentKind, OutlineNode, PaginationMeta };
 
-export interface OutlineNode {
-    kind: OutlineNodeKind;
-    number: string;
-    title: string;
-    start_line: number;
-    end_line: number;
-    children: OutlineNode[];
-}
+export type OutlineNodeKind = OutlineNode["kind"];
 
 export interface OutlineCounts {
     chapters: number;

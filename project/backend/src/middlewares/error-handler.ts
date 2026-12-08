@@ -20,20 +20,14 @@ export const requestLogger = createMiddleware<AppEnv>(async (c, next) => {
 });
 
 export function notFoundHandler(c: Context<AppEnv>): Response {
-    return problemResponse(
-        c,
-        404,
-        "not-found",
-        "Not Found",
-        `No route matches ${new URL(c.req.url).pathname}.`,
-    );
+    return problemResponse(c, 404, "not-found", "Not Found", `No route matches ${c.req.path}.`);
 }
 
 export function onErrorHandler(err: Error, c: Context<AppEnv>): Response {
     // Hono throws this before the Zod hook sees a JSON validation result.
-    if (err instanceof HTTPException && err.status === 400 && err.message === "Malformed JSON in request body") {
+    if (err instanceof HTTPException && err.status === 400 && /malformed json/i.test(err.message)) {
         return problemResponse(c, 400, "malformed-json", "Bad Request", "Request body must contain valid JSON.");
     }
-    logJson("error", c.get("requestId"), "unhandled error");
+    logJson("error", c.get("requestId"), "unhandled error", { error_name: err.name });
     return problemResponse(c, 500, "internal-error", "Internal Server Error", "Unexpected backend error.");
 }

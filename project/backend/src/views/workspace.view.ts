@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import type { WorkspaceRow } from "../models/workspace.model";
-import type { AppEnv } from "../types";
+import type { AppEnv, PaginationMeta } from "../types";
+import { renderJson, renderList } from "./common.view";
 
 export function formatWorkspace(row: WorkspaceRow) {
     return {
@@ -19,34 +20,9 @@ export function renderWorkspace(
     status: 200 | 201,
     location?: string,
 ): Response {
-    const headers = location ? { location } : undefined;
-    return c.json(formatWorkspace(row), status, headers);
+    return renderJson(c, formatWorkspace(row), status, location);
 }
 
-export function renderWorkspaceList(
-    c: Context<AppEnv>,
-    rows: WorkspaceRow[],
-    pagination: { limit: number; next_cursor: string | null; has_more: boolean },
-): Response {
-    return c.json(
-        {
-            items: rows.map(formatWorkspace),
-            pagination,
-        },
-        200,
-    );
-}
-
-export function renderWorkspaceMember(
-    c: Context<AppEnv>,
-    member: {
-        workspace_id: string;
-        user_id: string;
-        email: string;
-        full_name: string;
-        role: string;
-        created_at: string;
-    },
-): Response {
-    return c.json(member, 201);
+export function renderWorkspaceList(c: Context<AppEnv>, rows: WorkspaceRow[], pagination: PaginationMeta): Response {
+    return renderList(c, rows.map(formatWorkspace), pagination);
 }

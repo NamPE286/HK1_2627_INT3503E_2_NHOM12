@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import type { UserPublicRow } from "../models/user.model";
 import type { AppEnv } from "../types";
+import { renderJson } from "./common.view";
 
 export function formatUserProfile(user: UserPublicRow) {
     return {
@@ -18,8 +19,7 @@ export function renderUserProfile(
     status: 200 | 201,
     location?: string,
 ): Response {
-    const headers = location ? { location } : undefined;
-    return c.json(formatUserProfile(user), status, headers);
+    return renderJson(c, formatUserProfile(user), status, location);
 }
 
 export function renderTokenPair(
@@ -31,14 +31,11 @@ export function renderTokenPair(
         user: UserPublicRow;
     },
 ): Response {
-    return c.json(
-        {
-            access_token: payload.accessToken,
-            refresh_token: payload.refreshToken,
-            token_type: "Bearer" as const,
-            expires_in: payload.expiresIn,
-            user: formatUserProfile(payload.user),
-        },
-        200,
-    );
+    return renderJson(c, {
+        access_token: payload.accessToken,
+        refresh_token: payload.refreshToken,
+        token_type: "Bearer" as const,
+        expires_in: payload.expiresIn,
+        user: formatUserProfile(payload.user),
+    });
 }

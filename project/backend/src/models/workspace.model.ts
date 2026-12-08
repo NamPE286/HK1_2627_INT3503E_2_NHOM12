@@ -1,4 +1,4 @@
-import { decodeKeysetCursor, encodeKeysetCursor } from "../lib/cursor";
+import { paginateKeysetRows, resolveKeysetCursor, type KeysetCursor } from "../lib/cursor";
 
 export interface WorkspaceRow {
     id: string;
@@ -38,12 +38,9 @@ export async function findMembership(
 export async function listWorkspacesForUser(
     db: D1Database,
     userId: string,
-    opts: { limit: number; cursor?: string },
+    opts: { limit: number; cursor?: KeysetCursor | string },
 ): Promise<{ rows: WorkspaceRow[]; hasMore: boolean; nextCursor: string | null }> {
-    const decodedCursor = opts.cursor ? decodeKeysetCursor(opts.cursor) : null;
-    if (opts.cursor && !decodedCursor) {
-        throw new Error("Invalid pagination cursor.");
-    }
+    const decodedCursor = resolveKeysetCursor(opts.cursor);
 
     const sql = `SELECT w.id, w.name, w.owner_user_id AS owner_id, w.status, w.created_at, wm.member_role
          FROM workspaces w
@@ -56,12 +53,7 @@ export async function listWorkspacesForUser(
         : [userId, opts.limit + 1];
     const results = (await db.prepare(sql).bind(...binds).all<WorkspaceRow>()).results ?? [];
 
-    const hasMore = results.length > opts.limit;
-    const rows = results.slice(0, opts.limit);
-    const nextCursor =
-        hasMore && rows.length > 0 ? encodeKeysetCursor(rows[rows.length - 1]!.created_at, rows[rows.length - 1]!.id) : null;
-
-    return { rows, hasMore, nextCursor };
+    return paginateKeysetRows(results, opts.limit, (row) => row.created_at);
 }
 
 export async function findWorkspaceForUser(

@@ -86,7 +86,7 @@ export function parseVietnameseOutline(content: string): {
                 end_line: lineNum,
                 children: [],
             };
-            (currentChapter ? currentChapter.children : outline).push(node);
+            (currentChapter ? (currentChapter.children ??= []) : outline).push(node);
             currentArticle = node;
             counts.articles += 1;
             continue;
@@ -103,7 +103,7 @@ export function parseVietnameseOutline(content: string): {
                 end_line: lineNum,
                 children: [],
             };
-            currentArticle.children.push(node);
+            (currentArticle.children ??= []).push(node);
             currentClause = node;
             counts.clauses += 1;
             continue;
@@ -120,7 +120,7 @@ export function parseVietnameseOutline(content: string): {
                 end_line: lineNum,
                 children: [],
             };
-            currentClause.children.push(node);
+            (currentClause.children ??= []).push(node);
             currentPoint = node;
             counts.points += 1;
         }

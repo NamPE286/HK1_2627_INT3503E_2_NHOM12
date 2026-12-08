@@ -1,5 +1,5 @@
+import { paginateKeysetRows, resolveKeysetCursor, type KeysetCursor } from "../lib/cursor";
 import type { DocumentKind } from "../types";
-import { decodeKeysetCursor, encodeKeysetCursor } from "../lib/cursor";
 import { prepareSaveIdempotency, type IdempotencyRow } from "./idempotency.model";
 
 export interface DocumentRow {
@@ -76,7 +76,7 @@ export async function createDocumentWithVersion(
 export async function listDocuments(
     db: D1Database,
     workspaceId: string,
-    opts: { kind?: DocumentKind; q?: string; cursor?: string; limit: number },
+    opts: { kind?: DocumentKind; q?: string; cursor?: KeysetCursor | string; limit: number },
 ): Promise<{ rows: DocumentRow[]; nextCursor: string | null; hasMore: boolean }> {
     const where = ["workspace_id = ?", "deleted_at IS NULL"];
     const params: unknown[] = [workspaceId];
@@ -89,11 +89,8 @@ export async function listDocuments(
         const like = `%${opts.q}%`;
         params.push(like, like);
     }
-    if (opts.cursor) {
-        const decoded = decodeKeysetCursor(opts.cursor);
-        if (!decoded) {
-            throw new Error("Invalid pagination cursor.");
-        }
+    const decoded = resolveKeysetCursor(opts.cursor);
+    if (decoded) {
         where.push("(updated_at < ? OR (updated_at = ? AND id < ?))");
         params.push(decoded.t, decoded.t, decoded.id);
     }
@@ -107,13 +104,7 @@ export async function listDocuments(
         .bind(...params)
         .all<DocumentRow>();
 
-    const hasMore = results.length > opts.limit;
-    const rows = hasMore ? results.slice(0, opts.limit) : results;
-    return {
-        rows,
-        nextCursor: hasMore && rows.length > 0 ? encodeKeysetCursor(rows[rows.length - 1]!.updated_at, rows[rows.length - 1]!.id) : null,
-        hasMore,
-    };
+    return paginateKeysetRows(results, opts.limit, (row) => row.updated_at);
 }
 
 export async function findDocumentById(

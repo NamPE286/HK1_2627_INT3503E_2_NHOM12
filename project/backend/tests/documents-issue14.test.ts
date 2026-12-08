@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createApp, type Env } from "../src/index";
 import { MAX_UPLOAD_FILE_BYTES } from "../src/lib/docx";
-import { createWorkspaceWithOwner, listWorkspacesForUser } from "../src/models/workspace.model";
 import { createUser } from "../src/models/user.model";
+import { createWorkspaceWithOwner, listWorkspacesForUser } from "../src/models/workspace.model";
 import { createMemoryKv, createTestD1 } from "./helpers/cf-mocks";
 
 const migrationSql = readFileSync(join(import.meta.dir, "../migrations/0001_init.sql"), "utf8");
@@ -26,65 +26,61 @@ function makeEnv(overrides?: Partial<Env>): Env {
     };
 }
 
-async function setupAuthAndWorkspace(app: ReturnType<typeof createApp>, env: Env) {
-    await app.fetch(
-        new Request("http://localhost:8080/api/v1/auth/register", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ email: "tester@lexide.vn", password: "Password123!", full_name: "Tester" }),
-        }),
-        env,
-    );
-    const loginRes = await app.fetch(
-        new Request("http://localhost:8080/api/v1/auth/login", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ email: "tester@lexide.vn", password: "Password123!" }),
-        }),
-        env,
-    );
-    const login = (await loginRes.json()) as { access_token: string };
+function jsonInit(method: string, body: unknown, headers?: HeadersInit): RequestInit {
+    const h = new Headers(headers);
+    h.set("content-type", "application/json");
+    return { method, headers: h, body: JSON.stringify(body) };
+}
 
-    const wsRes = await app.fetch(
-        new Request("http://localhost:8080/api/v1/workspaces", {
-            method: "POST",
-            headers: { "content-type": "application/json", authorization: `Bearer ${login.access_token}` },
-            body: JSON.stringify({ name: "Issue 14 WS" }),
-        }),
-        env,
+function uploadForm(file: File, title: string, kind: "CORPUS" | "DRAFT"): FormData {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("title", title);
+    form.append("kind", kind);
+    return form;
+}
+
+async function setupAuthAndWorkspace(env = makeEnv()) {
+    const app = createApp();
+    const api = (path: string, init?: RequestInit) => app.request(path, init, env);
+
+    await api(
+        "/api/v1/auth/register",
+        jsonInit("POST", { email: "tester@lexide.vn", password: "Password123!", full_name: "Tester" }),
     );
-    const ws = (await wsRes.json()) as { id: string };
+    const loginRes = await api(
+        "/api/v1/auth/login",
+        jsonInit("POST", { email: "tester@lexide.vn", password: "Password123!" }),
+    );
+    const { access_token: token } = (await loginRes.json()) as { access_token: string };
+
+    const wsRes = await api(
+        "/api/v1/workspaces",
+        jsonInit("POST", { name: "Issue 14 WS" }, { authorization: `Bearer ${token}` }),
+    );
+    const { id: workspaceId } = (await wsRes.json()) as { id: string };
 
     return {
-        token: login.access_token,
-        workspaceId: ws.id,
+        api,
+        token,
+        workspaceId,
         headers: {
-            authorization: `Bearer ${login.access_token}`,
-            "x-workspace-id": ws.id,
+            authorization: `Bearer ${token}`,
+            "x-workspace-id": workspaceId,
         },
     };
 }
 
 describe("Issue #14: Pagination, import hardening, strict validation & API lifecycle", () => {
     test("document keyset pagination does not duplicate or skip items after updating an older document", async () => {
-        const app = createApp();
-        const env = makeEnv();
-        const { headers } = await setupAuthAndWorkspace(app, env);
+        const { api, headers } = await setupAuthAndWorkspace();
 
         const createdIds: string[] = [];
         for (let i = 1; i <= 5; i += 1) {
             await Bun.sleep(4);
-            const res = await app.fetch(
-                new Request("http://localhost:8080/api/v1/documents", {
-                    method: "POST",
-                    headers: { ...headers, "content-type": "application/json" },
-                    body: JSON.stringify({
-                        title: `Doc ${i}`,
-                        kind: "DRAFT",
-                        content: `Điều 1. Nội dung văn bản ${i}`,
-                    }),
-                }),
-                env,
+            const res = await api(
+                "/api/v1/documents",
+                jsonInit("POST", { title: `Doc ${i}`, kind: "DRAFT", content: `Điều 1. Nội dung văn bản ${i}` }, headers),
             );
             expect(res.status).toBe(201);
             createdIds.push(((await res.json()) as { id: string }).id);
@@ -93,23 +89,16 @@ describe("Issue #14: Pagination, import hardening, strict validation & API lifec
         // Update the oldest document so its updated_at jumps ahead of all others
         await Bun.sleep(5);
         const oldestId = createdIds[0]!;
-        const updRes = await app.fetch(
-            new Request(`http://localhost:8080/api/v1/documents/${oldestId}`, {
-                method: "PUT",
-                headers: { ...headers, "content-type": "application/json" },
-                body: JSON.stringify({ title: "Doc 1 updated" }),
-            }),
-            env,
-        );
+        const updRes = await api(`/api/v1/documents/${oldestId}`, jsonInit("PUT", { title: "Doc 1 updated" }, headers));
         expect(updRes.status).toBe(200);
 
         const collectedIds: string[] = [];
         let cursor: string | null = null;
         do {
-            const url = cursor
-                ? `http://localhost:8080/api/v1/documents?limit=2&cursor=${encodeURIComponent(cursor)}`
-                : "http://localhost:8080/api/v1/documents?limit=2";
-            const pageRes = await app.fetch(new Request(url, { headers }), env);
+            const path = cursor
+                ? `/api/v1/documents?limit=2&cursor=${encodeURIComponent(cursor)}`
+                : "/api/v1/documents?limit=2";
+            const pageRes = await api(path, { headers });
             expect(pageRes.status).toBe(200);
             const page = (await pageRes.json()) as {
                 items: Array<{ id: string }>;
@@ -141,7 +130,11 @@ describe("Issue #14: Pagination, import hardening, strict validation & API lifec
             created_at: sameTs,
         });
 
-        const wsIds = ["01950a2c-0000-7000-8000-000000000001", "01950a2c-0000-7000-8000-000000000002", "01950a2c-0000-7000-8000-000000000003"];
+        const wsIds = [
+            "01950a2c-0000-7000-8000-000000000001",
+            "01950a2c-0000-7000-8000-000000000002",
+            "01950a2c-0000-7000-8000-000000000003",
+        ];
         for (const id of wsIds) {
             await createWorkspaceWithOwner(db, {
                 id,
@@ -167,165 +160,59 @@ describe("Issue #14: Pagination, import hardening, strict validation & API lifec
     });
 
     test("rejects invalid cursor, limit, q, workspace cursor, and invalid outline version with 400", async () => {
-        const app = createApp();
-        const env = makeEnv();
-        const { token, headers } = await setupAuthAndWorkspace(app, env);
+        const { api, token, headers } = await setupAuthAndWorkspace();
 
-        const badCursors = ["not-base64!", "abc", btoa(JSON.stringify({ id: "only-id" })), ""];
-        for (const c of badCursors) {
-            const res = await app.fetch(
-                new Request(`http://localhost:8080/api/v1/documents?cursor=${encodeURIComponent(c)}`, { headers }),
-                env,
-            );
-            expect(res.status).toBe(400);
+        for (const c of ["not-base64!", "abc", btoa(JSON.stringify({ id: "only-id" })), ""]) {
+            expect((await api(`/api/v1/documents?cursor=${encodeURIComponent(c)}`, { headers })).status).toBe(400);
         }
 
-        const badWsCursor = await app.fetch(
-            new Request("http://localhost:8080/api/v1/workspaces?cursor=invalid-ws-cursor", {
-                headers: { authorization: `Bearer ${token}` },
-            }),
-            env,
-        );
+        const badWsCursor = await api("/api/v1/workspaces?cursor=invalid-ws-cursor", {
+            headers: { authorization: `Bearer ${token}` },
+        });
         expect(badWsCursor.status).toBe(400);
 
         for (const badLimit of ["0", "101", "abc"]) {
-            const res = await app.fetch(
-                new Request(`http://localhost:8080/api/v1/documents?limit=${badLimit}`, { headers }),
-                env,
-            );
-            expect(res.status).toBe(400);
+            expect((await api(`/api/v1/documents?limit=${badLimit}`, { headers })).status).toBe(400);
         }
 
-        const longQ = "a".repeat(201);
-        const qRes = await app.fetch(
-            new Request(`http://localhost:8080/api/v1/documents?q=${longQ}`, { headers }),
-            env,
-        );
-        expect(qRes.status).toBe(400);
+        expect((await api(`/api/v1/documents?q=${"a".repeat(201)}`, { headers })).status).toBe(400);
     });
 
     test("POST /documents/import returns 415/400/413 instead of 500 on invalid Content-Type or bad files", async () => {
-        const app = createApp();
-        const env = makeEnv();
-        const { headers } = await setupAuthAndWorkspace(app, env);
+        const { api, headers } = await setupAuthAndWorkspace();
 
         // Wrong Content-Type -> 415
-        const jsonRes = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents/import", {
-                method: "POST",
-                headers: { ...headers, "content-type": "application/json" },
-                body: JSON.stringify({ title: "x", kind: "DRAFT" }),
-            }),
-            env,
-        );
-        expect(jsonRes.status).toBe(415);
+        expect((await api("/api/v1/documents/import", jsonInit("POST", { title: "x", kind: "DRAFT" }, headers))).status).toBe(415);
 
         // Malformed multipart body -> 400
-        const malformedRes = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents/import", {
-                method: "POST",
-                headers: { ...headers, "content-type": "multipart/form-data; boundary=broken" },
-                body: "not-a-valid-multipart-payload",
-            }),
-            env,
-        );
+        const malformedRes = await api("/api/v1/documents/import", {
+            method: "POST",
+            headers: { ...headers, "content-type": "multipart/form-data; boundary=broken" },
+            body: "not-a-valid-multipart-payload",
+        });
         expect(malformedRes.status).toBe(400);
 
-        // .pdf rejected -> 400
-        const pdfForm = new FormData();
-        pdfForm.append("file", new File([strToU8("%PDF-1.4")], "sample.pdf", { type: "application/pdf" }));
-        pdfForm.append("title", "PDF Doc");
-        pdfForm.append("kind", "CORPUS");
-        const pdfRes = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents/import", {
-                method: "POST",
-                headers,
-                body: pdfForm,
-            }),
-            env,
-        );
-        expect(pdfRes.status).toBe(400);
-
-        // Fake .docx -> 400
-        const fakeDocxForm = new FormData();
-        fakeDocxForm.append("file", new File([strToU8("not zip bytes")], "fake.docx"));
-        fakeDocxForm.append("title", "Fake DOCX");
-        fakeDocxForm.append("kind", "DRAFT");
-        const fakeRes = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents/import", {
-                method: "POST",
-                headers,
-                body: fakeDocxForm,
-            }),
-            env,
-        );
-        expect(fakeRes.status).toBe(400);
-
-        // > 5 MB upload -> 413
-        const bigForm = new FormData();
-        bigForm.append("file", new File([new Uint8Array(MAX_UPLOAD_FILE_BYTES + 1)], "big.txt"));
-        bigForm.append("title", "Huge TXT");
-        bigForm.append("kind", "DRAFT");
-        const bigRes = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents/import", {
-                method: "POST",
-                headers,
-                body: bigForm,
-            }),
-            env,
-        );
-        expect(bigRes.status).toBe(413);
-
-        // Empty .txt -> 400
-        const emptyForm = new FormData();
-        emptyForm.append("file", new File([strToU8("   \n  ")], "empty.txt"));
-        emptyForm.append("title", "Empty TXT");
-        emptyForm.append("kind", "DRAFT");
-        const emptyRes = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents/import", {
-                method: "POST",
-                headers,
-                body: emptyForm,
-            }),
-            env,
-        );
-        expect(emptyRes.status).toBe(400);
-
-        // Valid .docx -> 201
         const validXml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Điều 1. Hợp lệ</w:t></w:r></w:p></w:body></w:document>`;
-        const okForm = new FormData();
-        okForm.append("file", new File([new Uint8Array(zipSync({ "word/document.xml": strToU8(validXml) }))], "ok.docx"));
-        okForm.append("title", "Valid DOCX");
-        okForm.append("kind", "CORPUS");
-        const okRes = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents/import", {
-                method: "POST",
-                headers,
-                body: okForm,
-            }),
-            env,
-        );
-        expect(okRes.status).toBe(201);
+        const uploadCases: Array<[FormData, number]> = [
+            [uploadForm(new File([strToU8("%PDF-1.4")], "sample.pdf", { type: "application/pdf" }), "PDF Doc", "CORPUS"), 400],
+            [uploadForm(new File([strToU8("not zip bytes")], "fake.docx"), "Fake DOCX", "DRAFT"), 400],
+            [uploadForm(new File([new Uint8Array(MAX_UPLOAD_FILE_BYTES + 1)], "big.txt"), "Huge TXT", "DRAFT"), 413],
+            [uploadForm(new File([strToU8("   \n  ")], "empty.txt"), "Empty TXT", "DRAFT"), 400],
+            [uploadForm(new File([new Uint8Array(zipSync({ "word/document.xml": strToU8(validXml) }))], "ok.docx"), "Valid DOCX", "CORPUS"), 201],
+        ];
+        for (const [body, expectedStatus] of uploadCases) {
+            const res = await api("/api/v1/documents/import", { method: "POST", headers, body });
+            expect(res.status).toBe(expectedStatus);
+        }
     });
 
     test("enforces .strict() schemas, UUID :id params, Idempotency-Key, versioning, soft-delete, and outline?version=N", async () => {
-        const app = createApp();
-        const env = makeEnv();
-        const { headers } = await setupAuthAndWorkspace(app, env);
+        const { api, headers } = await setupAuthAndWorkspace();
 
         // Strict create rejects unknown field
-        const strictCreate = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents", {
-                method: "POST",
-                headers: { ...headers, "content-type": "application/json" },
-                body: JSON.stringify({
-                    title: "Doc",
-                    kind: "DRAFT",
-                    content: "Điều 1. Test",
-                    unexpected_field: true,
-                }),
-            }),
-            env,
+        const strictCreate = await api(
+            "/api/v1/documents",
+            jsonInit("POST", { title: "Doc", kind: "DRAFT", content: "Điều 1. Test", unexpected_field: true }, headers),
         );
         expect(strictCreate.status).toBe(400);
 
@@ -337,113 +224,47 @@ describe("Issue #14: Pagination, import hardening, strict validation & API lifec
             ["GET", "/versions"],
             ["GET", "/outline"],
         ] as const) {
-            const res = await app.fetch(
-                new Request(`http://localhost:8080/api/v1/documents/not-a-uuid${suffix}`, {
-                    method,
-                    headers: method === "PUT" ? { ...headers, "content-type": "application/json" } : headers,
-                    body: method === "PUT" ? JSON.stringify({ title: "X" }) : undefined,
-                }),
-                env,
-            );
-            expect(res.status).toBe(400);
+            const init = method === "PUT" ? jsonInit("PUT", { title: "X" }, headers) : { method, headers };
+            expect((await api(`/api/v1/documents/not-a-uuid${suffix}`, init)).status).toBe(400);
         }
 
         // Idempotency replay (201) & conflict (409)
-        const payload = {
-            title: "Idem Doc",
-            kind: "DRAFT",
-            content: "Điều 1. Khởi tạo",
-        };
-        const create1 = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents", {
-                method: "POST",
-                headers: { ...headers, "content-type": "application/json", "idempotency-key": "k-14" },
-                body: JSON.stringify(payload),
-            }),
-            env,
-        );
+        const payload = { title: "Idem Doc", kind: "DRAFT", content: "Điều 1. Khởi tạo" };
+        const idemHeaders = { ...headers, "idempotency-key": "k-14" };
+        const create1 = await api("/api/v1/documents", jsonInit("POST", payload, idemHeaders));
         expect(create1.status).toBe(201);
         const doc1 = (await create1.json()) as { id: string; version: number };
 
-        const replay = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents", {
-                method: "POST",
-                headers: { ...headers, "content-type": "application/json", "idempotency-key": "k-14" },
-                body: JSON.stringify(payload),
-            }),
-            env,
-        );
+        const replay = await api("/api/v1/documents", jsonInit("POST", payload, idemHeaders));
         expect(replay.status).toBe(201);
         expect(((await replay.json()) as { id: string }).id).toBe(doc1.id);
 
-        const conflict = await app.fetch(
-            new Request("http://localhost:8080/api/v1/documents", {
-                method: "POST",
-                headers: { ...headers, "content-type": "application/json", "idempotency-key": "k-14" },
-                body: JSON.stringify({ ...payload, title: "Different Title" }),
-            }),
-            env,
-        );
+        const conflict = await api("/api/v1/documents", jsonInit("POST", { ...payload, title: "Different Title" }, idemHeaders));
         expect(conflict.status).toBe(409);
 
         // Strict update rejects unknown field
-        const strictUpdate = await app.fetch(
-            new Request(`http://localhost:8080/api/v1/documents/${doc1.id}`, {
-                method: "PUT",
-                headers: { ...headers, "content-type": "application/json" },
-                body: JSON.stringify({ title: "Updated", extra: 123 }),
-            }),
-            env,
-        );
-        expect(strictUpdate.status).toBe(400);
+        expect((await api(`/api/v1/documents/${doc1.id}`, jsonInit("PUT", { title: "Updated", extra: 123 }, headers))).status).toBe(400);
 
         // Update increments version v1 -> v2
-        const updateRes = await app.fetch(
-            new Request(`http://localhost:8080/api/v1/documents/${doc1.id}`, {
-                method: "PUT",
-                headers: { ...headers, "content-type": "application/json" },
-                body: JSON.stringify({ content: "Điều 1. Cập nhật v2", change_note: "v2" }),
-            }),
-            env,
+        const updateRes = await api(
+            `/api/v1/documents/${doc1.id}`,
+            jsonInit("PUT", { content: "Điều 1. Cập nhật v2", change_note: "v2" }, headers),
         );
         expect(updateRes.status).toBe(200);
         expect(((await updateRes.json()) as { version: number }).version).toBe(2);
 
         // Outline version validation: invalid -> 400, missing -> 404, valid -> 200
         for (const badVer of ["0", "-1", "abc", "1.5", ""]) {
-            const res = await app.fetch(
-                new Request(`http://localhost:8080/api/v1/documents/${doc1.id}/outline?version=${badVer}`, { headers }),
-                env,
-            );
-            expect(res.status).toBe(400);
+            expect((await api(`/api/v1/documents/${doc1.id}/outline?version=${badVer}`, { headers })).status).toBe(400);
         }
-        const missingVer = await app.fetch(
-            new Request(`http://localhost:8080/api/v1/documents/${doc1.id}/outline?version=99`, { headers }),
-            env,
-        );
-        expect(missingVer.status).toBe(404);
+        expect((await api(`/api/v1/documents/${doc1.id}/outline?version=99`, { headers })).status).toBe(404);
 
-        const v1Outline = await app.fetch(
-            new Request(`http://localhost:8080/api/v1/documents/${doc1.id}/outline?version=1`, { headers }),
-            env,
-        );
+        const v1Outline = await api(`/api/v1/documents/${doc1.id}/outline?version=1`, { headers });
         expect(v1Outline.status).toBe(200);
         expect(((await v1Outline.json()) as { version: number }).version).toBe(1);
 
         // Soft delete -> subsequent GET returns 404
-        const delRes = await app.fetch(
-            new Request(`http://localhost:8080/api/v1/documents/${doc1.id}`, {
-                method: "DELETE",
-                headers,
-            }),
-            env,
-        );
-        expect(delRes.status).toBe(200);
-
-        const afterDel = await app.fetch(
-            new Request(`http://localhost:8080/api/v1/documents/${doc1.id}`, { headers }),
-            env,
-        );
-        expect(afterDel.status).toBe(404);
+        expect((await api(`/api/v1/documents/${doc1.id}`, { method: "DELETE", headers })).status).toBe(200);
+        expect((await api(`/api/v1/documents/${doc1.id}`, { headers })).status).toBe(404);
     });
 });

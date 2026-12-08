@@ -6,7 +6,6 @@ import {
     timingSafeEqualStrings,
 } from "../lib/crypto";
 import { sha256Hex } from "../lib/hash";
-import { findIdempotency } from "../models/idempotency.model";
 import {
     createRefreshToken,
     findRefreshTokenByHash,
@@ -19,9 +18,9 @@ import { createUser, findUserByEmail, findUserById, findUserIdByEmail, type User
 import type { AppEnv, Env } from "../types";
 import type { LoginInput, LogoutInput, RefreshInput, RegisterInput } from "../validators/auth.validator";
 import { formatUserProfile, renderTokenPair, renderUserProfile } from "../views/auth.view";
-import { renderCachedJson } from "../views/common.view";
 import { problemResponse } from "../views/problem.view";
 import { renderJwks } from "../views/system.view";
+import { checkIdempotency } from "./idempotency";
 
 async function issueTokenPair(env: Env, user: UserPublicRow, familyId: string) {
     const accessTtl = Number(env.ACCESS_TOKEN_TTL_SECONDS ?? "3600");
@@ -51,24 +50,9 @@ export const AuthController = {
 
     async register(c: Context<AppEnv>, body: RegisterInput): Promise<Response> {
         const { email, password, full_name } = body;
-        const idemKey = c.req.header("idempotency-key")?.trim();
-        const scope = "POST:/api/v1/auth/register";
-        const payloadHash = await sha256Hex(`${email}:${full_name}`);
-
-        if (idemKey) {
-            const cached = await findIdempotency(c.env.DB, scope, idemKey);
-            if (cached) {
-                if (cached.payload_hash !== payloadHash) {
-                    return problemResponse(
-                        c,
-                        409,
-                        "idempotency-conflict",
-                        "Conflict",
-                        "Idempotency-Key reused with a different payload.",
-                    );
-                }
-                return renderCachedJson(c, cached.response_body, cached.status_code);
-            }
+        const idem = await checkIdempotency(c, "POST:/api/v1/auth/register", `${email}:${full_name}`);
+        if (idem.replay) {
+            return idem.replay;
         }
 
         const existingId = await findUserIdByEmail(c.env.DB, email);
@@ -93,11 +77,9 @@ export const AuthController = {
         await createUser(
             c.env.DB,
             userRecord,
-            idemKey
+            idem.pending
                 ? {
-                    scope,
-                    idem_key: idemKey,
-                    payload_hash: payloadHash,
+                    ...idem.pending,
                     status_code: 201,
                     response_body: JSON.stringify(userProfile),
                     created_at: now,
