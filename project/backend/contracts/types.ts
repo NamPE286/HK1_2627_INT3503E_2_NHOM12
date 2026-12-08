@@ -21,7 +21,7 @@ export interface ProblemDetails {
     detail: string;
     instance: string;
     correlation_id: string;
-    code?: string;
+    code: string;
     errors?: ValidationErrorItem[];
 }
 

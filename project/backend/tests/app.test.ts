@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +23,238 @@ function makeEnv(overrides?: Partial<Env>): Env {
     };
 }
 
+function testApi(env = makeEnv()) {
+    const app = createApp();
+    return (path: string, init?: RequestInit) => app.request(path, init, env);
+}
+
+function json(method: string, body: unknown, headers?: HeadersInit): RequestInit {
+    const requestHeaders = new Headers(headers);
+    requestHeaders.set("content-type", "application/json");
+    return { method, headers: requestHeaders, body: JSON.stringify(body) };
+}
+
+const fixturePassword = "local-fixture-password";
+
+async function registerMember(api: ReturnType<typeof testApi>, email: string, password = fixturePassword) {
+    const registration = await api("/api/v1/auth/register", json("POST", { email, password, full_name: "Test member" }));
+    expect(registration.status).toBe(201);
+    const login = await api("/api/v1/auth/login", json("POST", { email, password }));
+    expect(login.status).toBe(200);
+    const tokens = (await login.json()) as { access_token: string; refresh_token: string };
+    return { authorization: `Bearer ${tokens.access_token}`, refreshToken: tokens.refresh_token };
+}
+
+async function createWorkspace(api: ReturnType<typeof testApi>, authorization: string) {
+    const res = await api("/api/v1/workspaces", json("POST", { name: "Test workspace" }, { authorization }));
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+}
+
+async function assignRole(api: ReturnType<typeof testApi>, workspaceId: string, owner: string, email: string, role: "EDITOR" | "VIEWER") {
+    const res = await api(`/api/v1/workspaces/${workspaceId}/members`, json("POST", { email, role }, { authorization: owner }));
+    expect(res.status).toBe(201);
+}
+
+function importText(headers: HeadersInit): RequestInit {
+    const body = new FormData();
+    body.set("file", new File(["Điều 1. Văn bản thử"], "fixture.txt"));
+    body.set("title", "Imported fixture");
+    body.set("kind", "DRAFT");
+    return { method: "POST", body, headers };
+}
+
 describe("lexide-backend modular monolith", () => {
+    test("document writes use membership roles in the requested workspace", async () => {
+        const api = testApi();
+        const owner = (await registerMember(api, "owner@example.test")).authorization;
+        const editor = (await registerMember(api, "editor@example.test")).authorization;
+        const viewer = (await registerMember(api, "viewer@example.test")).authorization;
+        const outsider = (await registerMember(api, "outsider@example.test")).authorization;
+        const workspaceId = await createWorkspace(api, owner);
+        const secondWorkspaceId = await createWorkspace(api, owner);
+        await assignRole(api, workspaceId, owner, "editor@example.test", "EDITOR");
+        await assignRole(api, workspaceId, owner, "viewer@example.test", "VIEWER");
+        await assignRole(api, secondWorkspaceId, owner, "viewer@example.test", "EDITOR");
+
+        const documents = "/api/v1/documents";
+        const fixture = { title: "Fixture", kind: "DRAFT", content: "Điều 1. Nội dung thử" };
+        const ownerHeaders = { authorization: owner, "x-workspace-id": workspaceId };
+        const seed = await api(documents, json("POST", fixture, ownerHeaders));
+        expect(seed.status).toBe(201);
+        const detail = `${documents}/${((await seed.json()) as { id: string }).id}`;
+        const readPaths = [documents, detail, `${detail}/outline`, `${detail}/versions`];
+        const readSnapshot = async () => Promise.all(readPaths.map(async (path) => {
+            const res = await api(path, { headers: ownerHeaders });
+            expect(res.status).toBe(200);
+            return res.json();
+        }));
+        const original = await readSnapshot();
+
+        for (const [authorization, readStatus] of [[viewer, 200], [outsider, 403]] as const) {
+            const headers = { authorization, "x-workspace-id": workspaceId };
+            for (const path of readPaths) expect((await api(path, { headers })).status).toBe(readStatus);
+            for (const [path, init] of [
+                [documents, json("POST", fixture, headers)],
+                [`${documents}/import`, importText(headers)],
+                [detail, json("PUT", { content: "Điều 1. Nội dung sửa" }, headers)],
+                [detail, { method: "DELETE", headers }],
+            ] as const) {
+                const response = await api(path, init);
+                expect(response.status).toBe(403);
+                expect(await response.json()).toMatchObject({ code: "FORBIDDEN" });
+            }
+            expect(await readSnapshot()).toEqual(original);
+        }
+
+        for (const [authorization, id] of [[owner, workspaceId], [editor, workspaceId], [viewer, secondWorkspaceId]] as const) {
+            const headers = { authorization, "x-workspace-id": id };
+            const created = await api(documents, json("POST", fixture, headers));
+            expect(created.status).toBe(201);
+            const createdPath = `${documents}/${((await created.json()) as { id: string }).id}`;
+            expect((await api(`${documents}/import`, importText(headers))).status).toBe(201);
+            expect((await api(createdPath, json("PUT", { content: "Điều 1. Nội dung sửa" }, headers))).status).toBe(200);
+            expect((await api(createdPath, { method: "DELETE", headers })).status).toBe(200);
+        }
+    });
+
+    test("auth and workspace inputs and error precedence follow the contract", async () => {
+        const api = testApi();
+        const email = "validation-owner@example.test";
+        const owner = await registerMember(api, email);
+        const viewerEmail = "validation-viewer@example.test";
+        const viewer = await registerMember(api, viewerEmail);
+        const workspaceId = await createWorkspace(api, owner.authorization);
+        await assignRole(api, workspaceId, owner.authorization, viewerEmail, "VIEWER");
+        const memberPath = `/api/v1/workspaces/${workspaceId}/members`;
+        const headers = { authorization: owner.authorization };
+        const member = { email: viewerEmail, role: "VIEWER" };
+        const withExtra = { ...member, unexpected: true };
+        const malformed: RequestInit = { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: "{" };
+
+        const requests: Array<[string, RequestInit, number, string]> = [
+            ["/api/v1/auth/register", json("POST", { email, password: fixturePassword, full_name: "Test", unexpected: true }), 400, "VALIDATION_ERROR"],
+            ["/api/v1/auth/login", json("POST", { email, password: fixturePassword, unexpected: true }), 400, "VALIDATION_ERROR"],
+            ["/api/v1/auth/refresh", json("POST", { refresh_token: owner.refreshToken, unexpected: true }), 400, "VALIDATION_ERROR"],
+            ["/api/v1/auth/logout", json("POST", { refresh_token: owner.refreshToken, unexpected: true }), 400, "VALIDATION_ERROR"],
+            ["/api/v1/workspaces", json("POST", { name: "Test", unexpected: true }, headers), 400, "VALIDATION_ERROR"],
+            [memberPath, json("POST", withExtra, headers), 400, "VALIDATION_ERROR"],
+            ["/api/v1/workspaces/invalid", { headers }, 400, "INVALID_WORKSPACE_ID"],
+            ["/api/v1/workspaces/invalid", { method: "DELETE", headers }, 400, "INVALID_WORKSPACE_ID"],
+            ["/api/v1/workspaces/invalid/members", malformed, 400, "INVALID_WORKSPACE_ID"],
+            ["/api/v1/auth/login", malformed, 400, "MALFORMED_JSON"],
+            [memberPath, malformed, 400, "MALFORMED_JSON"],
+            ["/api/v1/documents", { ...malformed, headers: { ...headers, "content-type": "application/json", "x-workspace-id": workspaceId } }, 400, "MALFORMED_JSON"],
+            [memberPath, json("POST", withExtra), 401, "UNAUTHORIZED"],
+            [memberPath, json("POST", withExtra, { authorization: viewer.authorization }), 403, "FORBIDDEN"],
+            [memberPath, { ...malformed, headers: { authorization: viewer.authorization, "content-type": "application/json" } }, 403, "FORBIDDEN"],
+        ];
+        for (const [path, init, status, code] of requests) {
+            const response = await api(path, init);
+            expect(response.status).toBe(status);
+            expect(response.headers.get("content-type")).toContain("application/problem+json");
+            expect(await response.json()).toMatchObject({ code, status, correlation_id: response.headers.get("x-correlation-id") });
+        }
+    });
+
+    test("register and login cap passwords at 128 Unicode code points", async () => {
+        const api = testApi();
+        const email = "unicode-password@example.test";
+        const password = "🙂".repeat(128);
+        await registerMember(api, email, password);
+        const tooLong = `${password}🙂`;
+        for (const [path, body] of [
+            ["/api/v1/auth/register", { email: "over-limit@example.test", full_name: "Too long", password: tooLong }],
+            ["/api/v1/auth/login", { email, password: tooLong }],
+        ] as const) {
+            const response = await api(path, json("POST", body));
+            expect(response.status).toBe(400);
+            expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+        }
+    });
+
+    test("unexpected backend errors remain INTERNAL_ERROR", async () => {
+        const api = testApi(makeEnv({ RATE_LIMITER: { async limit() { throw new Error("test dependency failure"); } } }));
+        const response = await api("/api/v1/documents");
+        expect(response.status).toBe(500);
+        expect(await response.json()).toMatchObject({ code: "INTERNAL_ERROR" });
+    });
+
+    test("request logs correlate the final response without raw paths or credentials", async () => {
+        const log = spyOn(console, "log").mockImplementation(() => {});
+        try {
+            const api = testApi();
+            const owner = await registerMember(api, "log-owner@example.test");
+            const viewerEmail = "log-viewer@example.test";
+            const viewer = await registerMember(api, viewerEmail);
+
+            async function inspect(request: () => Promise<Response>, status: number, method: string, path: string, workspaceId: string | null) {
+                const start = log.mock.calls.length;
+                const response = await request();
+                expect(response.status).toBe(status);
+                const correlationId = response.headers.get("x-correlation-id");
+                expect(correlationId).toBeTruthy();
+                const completed = log.mock.calls.slice(start)
+                    .map(([message]) => JSON.parse(String(message)))
+                    .filter((entry) => entry.msg === "request completed");
+                expect(completed).toHaveLength(1);
+                const duration = completed[0].duration_ms;
+                expect(typeof duration).toBe("number");
+                expect(duration).toBeGreaterThanOrEqual(0);
+                expect(completed[0]).toMatchObject({
+                    correlation_id: correlationId, method, path, status, workspace_id: workspaceId,
+                });
+                if (status >= 400) {
+                    expect(response.headers.get("content-type")).toContain("application/problem+json");
+                    expect(await response.clone().json()).toMatchObject({
+                        correlation_id: correlationId, status, code: expect.stringMatching(/^[A-Z][A-Z0-9_]*$/),
+                    });
+                }
+                return correlationId;
+            }
+
+            const createStart = log.mock.calls.length;
+            const workspaceId = await createWorkspace(api, owner.authorization);
+            const createdLogs = log.mock.calls.slice(createStart).map(([message]) => JSON.parse(String(message)));
+            expect(createdLogs).toHaveLength(1);
+            expect(createdLogs[0]).toMatchObject({ path: "/api/v1/workspaces", workspace_id: workspaceId, status: 201 });
+            await assignRole(api, workspaceId, owner.authorization, viewerEmail, "VIEWER");
+
+            const documents = "/api/v1/documents";
+            const workspacePath = "/api/v1/workspaces/:workspaceId";
+            const fakeSecrets = ["test-path-secret", "test-unmatched-secret", "test-query-secret", "test-error-secret", "test-cookie-secret"];
+            await inspect(() => api(`/api/v1/workspaces/${workspaceId}?ignored=${fakeSecrets[2]}`, {
+                headers: { authorization: owner.authorization, cookie: `test=${fakeSecrets[4]}` },
+            }), 200, "GET", workspacePath, workspaceId);
+            await inspect(() => api(documents, json("POST", {}, { authorization: viewer.authorization, "x-workspace-id": workspaceId })),
+                403, "POST", documents, workspaceId);
+            await inspect(() => api(`/api/v1/workspaces/${fakeSecrets[0]}`, { headers: { authorization: owner.authorization } }),
+                400, "GET", workspacePath, null);
+            await inspect(() => api(`/route-is-absent/${fakeSecrets[1]}`), 404, "GET", "[unmatched]", null);
+            await inspect(() => api(documents, { method: "OPTIONS", headers: { origin: "https://example.test" } }),
+                204, "OPTIONS", "[unmatched]", null);
+            const limited = testApi(makeEnv({ RATE_LIMITER: { async limit() { return { success: false }; } } }));
+            await inspect(() => limited(documents), 429, "GET", documents, null);
+            const failing = testApi(makeEnv({ RATE_LIMITER: { async limit() { throw new Error(fakeSecrets[3]); } } }));
+            await inspect(() => failing(documents), 500, "GET", documents, null);
+
+            const acceptedId = "a".repeat(128);
+            const rejectedId = "b".repeat(129);
+            expect(await inspect(() => api(documents, { headers: { "x-correlation-id": acceptedId } }),
+                401, "GET", documents, null)).toBe(acceptedId);
+            expect(await inspect(() => api(documents, { headers: { "x-correlation-id": rejectedId } }),
+                401, "GET", documents, null)).toMatch(/^[0-9a-f-]{36}$/i);
+
+            const output = JSON.stringify(log.mock.calls);
+            for (const secret of [...fakeSecrets, fixturePassword, owner.authorization.slice(7), owner.refreshToken,
+                viewer.authorization.slice(7), viewer.refreshToken, rejectedId]) {
+                expect(output.includes(secret)).toBe(false);
+            }
+        } finally {
+            log.mockRestore();
+        }
+    });
+
     test("CORS preflight returns 204 with Vary: Origin", async () => {
         const app = createApp();
         const res = await app.fetch(

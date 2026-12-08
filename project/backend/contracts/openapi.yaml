@@ -17,18 +17,18 @@ info:
 
         ## Request Validation Mechanism
         - **Edge validation**: Query parameters and JSON request bodies are validated by `@hono/zod-validator` (`zodErrorHook`) before reaching controllers. Unknown properties are disallowed in the contract (`additionalProperties: false` on input schemas).
-        - **Header & path checks**: `requireWorkspaceAccess` validates `X-Workspace-Id` presence and UUID format (`400 missing-workspace` / `400 invalid-workspace-id`).
+        - **Header & path checks**: `requireWorkspaceAccess` validates `X-Workspace-Id` presence and UUID format (`400 MISSING_WORKSPACE` / `400 INVALID_WORKSPACE_ID`). Workspace and document routes validate UUID path parameters after authentication.
         - **Multipart upload validation**: `POST /api/v1/documents/import` requires `multipart/form-data` (`415 unsupported-media-type` otherwise), enforces a 5 MB upload cap (`413 payload-too-large`), accepts `.txt` (UTF-8) and `.docx` (ZIP `PK\x03\x04` signature containing `word/document.xml` <= 10 MB uncompressed), and rejects empty extracted text (`400`).
         - **Semantic / domain checks**: Uniqueness, idempotency payload hash checks, and AI content caps (`<= 30,000` chars) return structured RFC 9457 errors (`409` / `422`).
 
         ## Error Handling (RFC 9457 `application/problem+json`)
-        Every 4xx/5xx error returns `Content-Type: application/problem+json; charset=utf-8` with `X-Correlation-Id` and a `ProblemDetails` body (`type`, `title`, `status`, `detail`, `instance`, `correlation_id`, optional `code`, and `errors[]` for field-level validation issues).
+        Every 4xx/5xx error returns `Content-Type: application/problem+json; charset=utf-8` with `X-Correlation-Id` and a `ProblemDetails` body (`type`, `title`, `status`, `detail`, `instance`, `correlation_id`, `code`, and optional `errors[]` for field-level validation issues). Each `code` is the corresponding problem type slug in `UPPER_SNAKE_CASE`. All `401` responses include `WWW-Authenticate: Bearer`.
 
         | Status | Problem `type` slug (`https://lexide.local/problems/<slug>`) | Trigger |
         |---|---|---|
-        | `400` | `validation-error`, `missing-workspace`, `invalid-workspace-id`, `malformed-multipart`, `missing-file`, `invalid-document-file`, `empty-document` | Malformed request/multipart, Zod validation failure, invalid/missing header, cursor, UUID, or uploaded file |
-        | `401` | `unauthorized`, `invalid-credentials`, `invalid-refresh-token`, `refresh-token-reused`, `refresh-token-expired`, `user-not-found` | Missing/invalid/expired JWT or revoked/reused refresh token |
-        | `403` | `forbidden` | Caller lacks workspace membership or required role (`OWNER`/`EDITOR`) |
+        | `400` | `malformed-json`, `malformed-multipart`, `validation-error`, `missing-workspace`, `invalid-workspace-id`, `missing-file`, `invalid-document-file`, `empty-document` | Malformed JSON (`MALFORMED_JSON`) or multipart, validation failure, invalid/missing header, cursor, UUID, or uploaded file |
+        | `401` | `unauthorized`, `invalid-credentials`, `invalid-refresh-token`, `refresh-token-reused`, `refresh-token-expired`, `user-not-found` | Missing/invalid/expired JWT, invalid credentials, or invalid/expired/revoked refresh token |
+        | `403` | `forbidden` | Caller lacks workspace membership or the role required by the operation |
         | `404` | `not-found`, `user-not-found`, `document-not-found`, `version-not-found` | Unknown route or resource not found in target workspace |
         | `409` | `email-exists`, `idempotency-conflict` | Duplicate email or `Idempotency-Key` reused with a different payload |
         | `413` | `payload-too-large` | Uploaded file exceeds the 5 MB size limit |
@@ -526,14 +526,12 @@ paths:
                                 role: OWNER
                                 status: ACTIVE
                                 created_at: "2026-12-03T08:05:00.000Z"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
                 "401":
                     $ref: "#/components/responses/Unauthorized"
                 "403":
                     $ref: "#/components/responses/Forbidden"
-                "413":
-                    $ref: "#/components/responses/PayloadTooLarge"
-                "415":
-                    $ref: "#/components/responses/UnsupportedMediaType"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -551,14 +549,12 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
                 "401":
                     $ref: "#/components/responses/Unauthorized"
                 "403":
                     $ref: "#/components/responses/Forbidden"
-                "413":
-                    $ref: "#/components/responses/PayloadTooLarge"
-                "415":
-                    $ref: "#/components/responses/UnsupportedMediaType"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -574,7 +570,7 @@ paths:
             operationId: workspaces.addMember
             x-implementation-status: implemented
             summary: Add or update workspace member role
-            description: Upserts a registered user into the workspace with role `OWNER`, `EDITOR`, or `VIEWER` (`OWNER` only). Returns `404 user-not-found` if the target email is not registered.
+            description: Upserts a registered user into the workspace with role `OWNER`, `EDITOR`, or `VIEWER` (`OWNER` only). Checks authentication, the workspace UUID, and the OWNER role before reading the body. Returns `404 user-not-found` if the target email is not registered.
             requestBody:
                 required: true
                 content:
@@ -668,10 +664,6 @@ paths:
                     $ref: "#/components/responses/Unauthorized"
                 "403":
                     $ref: "#/components/responses/Forbidden"
-                "413":
-                    $ref: "#/components/responses/PayloadTooLarge"
-                "415":
-                    $ref: "#/components/responses/UnsupportedMediaType"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -684,7 +676,7 @@ paths:
             summary: Create a corpus document or draft
             description: |
                 Creates version `1` of a legal document (`CORPUS` or `DRAFT`) in the target workspace, computes SHA-256 `content_hash`, parses the Vietnamese `CHAPTER -> ARTICLE -> CLAUSE -> POINT` outline, and records initial version history.
-                Supports `Idempotency-Key` scoped to `(workspaceId, POST:/api/v1/documents)`. Requires `OWNER` or `EDITOR` role.
+                Supports `Idempotency-Key` scoped to `(workspaceId, POST:/api/v1/documents)`. Requires `OWNER` or `EDITOR` role. `VIEWER` receives `403 FORBIDDEN`.
             parameters:
                 - $ref: "#/components/parameters/IdempotencyKeyHeader"
             requestBody:
@@ -778,7 +770,7 @@ paths:
             summary: Import a .txt or .docx legal document
             description: |
                 Accepts `multipart/form-data` (`415 unsupported-media-type` if another `Content-Type` is sent) containing a `.txt` (UTF-8) or `.docx` file (<= 5 MB upload limit, valid ZIP `PK\x03\x04` signature, uncompressed `word/document.xml` <= 10 MB), extracts text, parses Vietnamese `CHAPTER -> ARTICLE -> CLAUSE -> POINT` structure, and persists version `1`.
-                Rejects missing files (`400 missing-file`), oversized uploads (`413 payload-too-large`), unsupported extensions or corrupt/fake DOCX archives (`400 invalid-document-file`), and blank documents (`400 empty-document`). Requires `OWNER` or `EDITOR` role.
+                Rejects missing files (`400 missing-file`), oversized uploads (`413 payload-too-large`), unsupported extensions or corrupt/fake DOCX archives (`400 invalid-document-file`), and blank documents (`400 empty-document`). Requires `OWNER` or `EDITOR` role. `VIEWER` receives `403 FORBIDDEN`.
             requestBody:
                 required: true
                 content:
@@ -912,7 +904,7 @@ paths:
             summary: Update document metadata or content and increment version
             description: |
                 Updates document metadata and/or content, monotonically increments `version`, recalculates `content_hash` and `outline` when `content` changes, and appends a snapshot to `document_versions`.
-                At least one updatable field (`title`, `kind`, `doc_number`, `doc_type`, `issuing_body`, or `content`) must be provided (supplying only `change_note` fails validation with `400`). Requires `OWNER` or `EDITOR` role.
+                At least one updatable field (`title`, `kind`, `doc_number`, `doc_type`, `issuing_body`, or `content`) must be provided (supplying only `change_note` fails validation with `400`). Requires `OWNER` or `EDITOR` role. `VIEWER` receives `403 FORBIDDEN`.
             requestBody:
                 required: true
                 content:
@@ -980,7 +972,7 @@ paths:
             operationId: documents.delete
             x-implementation-status: implemented
             summary: Soft-delete a document from the workspace
-            description: Sets `deleted_at` on the document so it is excluded from subsequent queries (`404 document-not-found` on repeat calls). Requires `OWNER` or `EDITOR` role.
+            description: Sets `deleted_at` on the document so it is excluded from subsequent queries (`404 document-not-found` on repeat calls). Requires `OWNER` or `EDITOR` role. `VIEWER` receives `403 FORBIDDEN`.
             responses:
                 "200":
                     description: Document soft-deleted.
@@ -1197,7 +1189,7 @@ components:
 
     headers:
         CorrelationId:
-            description: Request correlation identifier (echoes caller `X-Correlation-Id` or server-generated UUID).
+            description: Request correlation identifier. If the supplied value is missing, invalid, or longer than 128 characters, the service uses a generated UUID.
             required: true
             schema:
                 type: string
@@ -1224,7 +1216,7 @@ components:
             name: X-Correlation-Id
             in: header
             required: false
-            description: Optional correlation ID propagated into structured logs, response header, and `ProblemDetails.correlation_id`. Generated as UUID if omitted.
+            description: Optional correlation ID propagated into structured logs, the response header, and `ProblemDetails.correlation_id`. The service generates a UUID if the value is missing, invalid, or longer than 128 characters.
             schema:
                 type: string
                 minLength: 1
@@ -1315,7 +1307,7 @@ components:
 
     responses:
         BadRequest:
-            description: Malformed request, missing/invalid header, invalid file, or Zod validation failure (RFC 9457).
+            description: Malformed JSON (MALFORMED_JSON), invalid workspace UUID (INVALID_WORKSPACE_ID), missing or invalid header, invalid file, or validation failure (RFC 9457).
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
@@ -1330,14 +1322,21 @@ components:
                         detail: Password must be at least 8 characters.
                         instance: /api/v1/auth/register
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: VALIDATION_ERROR
                         errors:
                             - field: password
                               message: Password must be at least 8 characters.
         Unauthorized:
-            description: Missing, invalid, or expired Bearer token or invalid/revoked refresh token (RFC 9457).
+            description: Missing, invalid, or expired Bearer token, invalid login credentials, or invalid/expired/revoked refresh token (RFC 9457).
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                WWW-Authenticate:
+                    description: Bearer authentication challenge.
+                    required: true
+                    schema:
+                        type: string
+                        const: Bearer
             content:
                 application/problem+json:
                     schema:
@@ -1349,6 +1348,7 @@ components:
                         detail: Valid RS256 Bearer token is required.
                         instance: /api/v1/documents
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: UNAUTHORIZED
         Forbidden:
             description: Authenticated caller is not a member of the workspace or lacks the required role (RFC 9457).
             headers:
@@ -1365,6 +1365,7 @@ components:
                         detail: Caller is not a member of the requested workspace.
                         instance: /api/v1/documents
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: FORBIDDEN
         NotFound:
             description: Requested route, user, document, or version was not found (RFC 9457).
             headers:
@@ -1381,6 +1382,7 @@ components:
                         detail: Document does not exist in this workspace.
                         instance: /api/v1/documents/01950a2c-4f2b-7c80-9a1b-3c4d5e6f7a8b
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: DOCUMENT_NOT_FOUND
         Conflict:
             description: Resource uniqueness conflict or Idempotency-Key reused with a different payload (RFC 9457).
             headers:
@@ -1397,6 +1399,7 @@ components:
                         detail: Idempotency-Key reused with different payload.
                         instance: /api/v1/documents
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: IDEMPOTENCY_CONFLICT
         PayloadTooLarge:
             description: Uploaded file exceeds the maximum allowed size limit (RFC 9457).
             headers:
@@ -1413,6 +1416,7 @@ components:
                         detail: Uploaded file exceeds the 5 MB size limit.
                         instance: /api/v1/documents/import
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: PAYLOAD_TOO_LARGE
         UnsupportedMediaType:
             description: Request Content-Type is unsupported for this endpoint (RFC 9457).
             headers:
@@ -1429,6 +1433,7 @@ components:
                         detail: Content-Type must be multipart/form-data.
                         instance: /api/v1/documents/import
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: UNSUPPORTED_MEDIA_TYPE
         UnprocessableEntity:
             description: Well-formed request violating domain or business rules (RFC 9457).
             headers:
@@ -1464,6 +1469,7 @@ components:
                         detail: Rate limit exceeded. Please retry later.
                         instance: /api/v1/auth/login
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: RATE_LIMIT_EXCEEDED
         InternalServerError:
             description: Unexpected internal server error (RFC 9457).
             headers:
@@ -1480,6 +1486,7 @@ components:
                         detail: Unexpected backend error.
                         instance: /api/v1/documents
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: INTERNAL_ERROR
         ServiceUnavailable:
             description: Backing dependency (D1, KV, or External AI Provider) is unavailable or timed out (RFC 9457).
             headers:
@@ -1496,6 +1503,7 @@ components:
                         detail: Database or KV unavailable.
                         instance: /ready
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+                        code: NOT_READY
 
     schemas:
         ValidationErrorItem:
@@ -1528,6 +1536,7 @@ components:
                 - detail
                 - instance
                 - correlation_id
+                - code
             properties:
                 type:
                     type: string
@@ -1558,7 +1567,7 @@ components:
                 code:
                     type: string
                     pattern: "^[A-Z][A-Z0-9_]*$"
-                    description: Optional UPPER_SNAKE_CASE machine-readable error code.
+                    description: Stable UPPER_SNAKE_CASE machine-readable error code.
                 errors:
                     type: array
                     description: Optional list of field-level validation issues.
@@ -1772,6 +1781,7 @@ components:
                     type: string
                     format: password
                     minLength: 1
+                    maxLength: 128
 
         RefreshTokenRequest:
             type: object

@@ -16,6 +16,7 @@ interface OpenApiMediaType {
 interface OpenApiResponseSpec {
     $ref?: string;
     content?: Record<string, OpenApiMediaType>;
+    headers?: Record<string, { required?: boolean; schema?: { const?: string } }>;
 }
 
 interface OpenApiOperation {
@@ -110,7 +111,50 @@ function createOpenApiValidator(specPath: string) {
 describe("OpenAPI 3.1 contract conformance tests (AJV validator against contracts/openapi.yaml)", () => {
     const rootDir = join(import.meta.dir, "..");
     const specPath = join(rootDir, "contracts/openapi.yaml");
+    const migrationSql = readFileSync(join(rootDir, "migrations/0001_init.sql"), "utf8");
     const { doc, compileSchema, resolveResponseSpec, assertResponseMatchesContract } = createOpenApiValidator(specPath);
+
+    async function assertProblem(response: Response, path: string, method: string, status: number, code: string) {
+        expect(response.status).toBe(status);
+        expect(response.headers.get("content-type")?.split(";")[0]).toBe("application/problem+json");
+        if (status === 401) expect(response.headers.get("www-authenticate")).toBe("Bearer");
+        const problem = (await response.json()) as { code: string; status: number; correlation_id: string };
+        expect(problem.status).toBe(status);
+        expect(problem.code).toBe(code);
+        expect(problem.correlation_id).toBe(response.headers.get("x-correlation-id"));
+        assertResponseMatchesContract(path, method, String(status), "application/problem+json", problem);
+        return problem;
+    }
+
+    test("protected 401 follows the Problem Details contract and correlation ID limit", async () => {
+        const app = createApp();
+        const env = { DB: createTestD1(migrationSql), KV: createMemoryKv() };
+        const unauthorized = doc.components?.responses?.Unauthorized?.headers?.["WWW-Authenticate"];
+        expect(unauthorized?.required).toBe(true);
+        expect(unauthorized?.schema?.const).toBe("Bearer");
+
+        const path = "/api/v1/documents";
+        const acceptedId = "a".repeat(128);
+        const rejectedId = "b".repeat(129);
+        const accepted = await app.request(path, { headers: { "x-correlation-id": acceptedId } }, env);
+        const replacement = await app.request(path, { headers: { "x-correlation-id": rejectedId } }, env);
+        expect((await assertProblem(accepted, path, "get", 401, "UNAUTHORIZED")).correlation_id).toBe(acceptedId);
+        expect((await assertProblem(replacement, path, "get", 401, "UNAUTHORIZED")).correlation_id)
+            .toMatch(/^[0-9a-f-]{36}$/i);
+    });
+
+    test("each document write declares its success and Forbidden responses", () => {
+        for (const [path, method, success] of [
+            ["/api/v1/documents", "post", "201"],
+            ["/api/v1/documents/import", "post", "201"],
+            ["/api/v1/documents/{documentId}", "put", "200"],
+            ["/api/v1/documents/{documentId}", "delete", "200"],
+        ] as const) {
+            const responses = doc.paths[path][method].responses;
+            expect(responses[success]).toBeDefined();
+            expect(responses["403"]?.$ref).toBe("#/components/responses/Forbidden");
+        }
+    });
 
     test("runtime Hono routes match implemented OpenAPI operations 1:1", () => {
         const app = createApp();
@@ -192,7 +236,7 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
     test("all 22 implemented endpoints and error shapes conform to OpenAPI 3.1 schemas", async () => {
         const app = createApp();
         const env = {
-            DB: createTestD1(readFileSync(join(rootDir, "migrations/0001_init.sql"), "utf8")),
+            DB: createTestD1(migrationSql),
             KV: createMemoryKv(),
             RATE_LIMITER: { async limit() { return { success: true }; } },
             FRONTEND_URL: "http://localhost:5173",
@@ -307,6 +351,28 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         }), env);
         expect(wsGetRes.status).toBe(200);
         assertResponseMatchesContract("/api/v1/workspaces/{workspaceId}", "get", "200", "application/json", await wsGetRes.json());
+
+        for (const method of ["GET", "DELETE"]) {
+            const badPath = await app.request("/api/v1/workspaces/invalid-uuid", {
+                method, headers: { authorization: `Bearer ${refreshed.access_token}` },
+            }, env);
+            await assertProblem(badPath, "/api/v1/workspaces/{workspaceId}", method, 400, "INVALID_WORKSPACE_ID");
+        }
+
+        const malformed = await app.request("/api/v1/auth/login", {
+            method: "POST", headers: { "content-type": "application/json" }, body: "{",
+        }, env);
+        await assertProblem(malformed, "/api/v1/auth/login", "post", 400, "MALFORMED_JSON");
+
+        for (const [path, body, code] of [
+            ["/api/v1/auth/login", { email: "contract@lexide.vn", password: "incorrect" }, "INVALID_CREDENTIALS"],
+            ["/api/v1/auth/refresh", { refresh_token: "unknown-refresh-token-for-test" }, "INVALID_REFRESH_TOKEN"],
+        ] as const) {
+            const result = await app.request(path, {
+                method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+            }, env);
+            await assertProblem(result, path, "post", 401, code);
+        }
 
         // 12. POST /api/v1/workspaces/{workspaceId}/members (201)
         const addMemberRes = await app.fetch(new Request(`http://localhost:8080/api/v1/workspaces/${wsBody.id}/members`, {
@@ -454,6 +520,26 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         expect(delDocRes.status).toBe(200);
         assertResponseMatchesContract("/api/v1/documents/{documentId}", "delete", "200", "application/json", await delDocRes.json());
 
+        const assignViewer = await app.request(`/api/v1/workspaces/${wsBody.id}/members`, {
+            method: "POST",
+            headers: { ...wsHeaders, "content-type": "application/json" },
+            body: JSON.stringify({ email: "member@lexide.vn", role: "VIEWER" }),
+        }, env);
+        expect(assignViewer.status).toBe(201);
+        const viewerLogin = await app.request("/api/v1/auth/login", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email: "member@lexide.vn", password: "Password123!" }),
+        }, env);
+        expect(viewerLogin.status).toBe(200);
+        const viewer = (await viewerLogin.json()) as { access_token: string };
+        const viewerWrite = await app.request("/api/v1/documents", {
+            method: "POST",
+            headers: { ...wsHeaders, authorization: `Bearer ${viewer.access_token}`, "content-type": "application/json" },
+            body: JSON.stringify({ title: "Read-only contract test", kind: "DRAFT", content: "Điều 1. Nội dung thử" }),
+        }, env);
+        await assertProblem(viewerWrite, "/api/v1/documents", "post", 403, "FORBIDDEN");
+
         // 21. DELETE /api/v1/workspaces/{workspaceId} (204)
         const delWsRes = await app.fetch(new Request(`http://localhost:8080/api/v1/workspaces/${wsBody.id}`, {
             method: "DELETE",
@@ -485,6 +571,7 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
             RATE_LIMITER: { async limit() { return { success: false }; } },
         });
         expect(rateLimitedRes.status).toBe(429);
+        expect(rateLimitedRes.headers.get("retry-after")).toBe("60");
         assertResponseMatchesContract("/api/v1/documents", "get", "429", "application/problem+json", await rateLimitedRes.json());
     });
 });
