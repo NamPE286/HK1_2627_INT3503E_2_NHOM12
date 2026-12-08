@@ -100,7 +100,9 @@
     });
 
     onDestroy(() => {
+        ide.registerJumpHandler(null);
         view?.destroy();
+        view = undefined;
     });
 </script>
 

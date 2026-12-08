@@ -1,4 +1,6 @@
 import type {
+    AiReviewRequest,
+    AiReviewResponse,
     ApiLogEntry,
     DocumentKind,
     DocumentVersion,
@@ -89,7 +91,8 @@ export class ApiClient {
                 status: res.status,
                 detail: text || `HTTP ${res.status}`,
             }) as ProblemDetails;
-            this.emitLog(method, path, res.status, durationMs, correlationId, `${problem.title}: ${problem.detail}`, problem);
+            const summary = problem.detail ? `${problem.title}: ${problem.detail}` : problem.title;
+            this.emitLog(method, path, res.status, durationMs, correlationId, summary, problem);
             return { ok: false, status: res.status, data: null, problem };
         }
 
@@ -242,6 +245,24 @@ export class ApiClient {
             {
                 auth: true,
                 workspace: true,
+            },
+        );
+    }
+
+    aiReview(documentId: string, options: AiReviewRequest = {}) {
+        const body: AiReviewRequest = {};
+        const instruction = options.instruction?.trim();
+        if (instruction) body.instruction = instruction;
+        if (options.reference_document_id) {
+            body.reference_document_id = options.reference_document_id;
+        }
+        return this.request<AiReviewResponse>(
+            "POST",
+            `/api/v1/documents/${encodeURIComponent(documentId)}/ai-review`,
+            {
+                auth: true,
+                workspace: true,
+                body,
             },
         );
     }

@@ -56,8 +56,36 @@ export interface ProblemDetails {
     detail?: string;
     instance?: string;
     correlation_id?: string;
+    code?: string;
     error_code?: string;
-    errors?: Array<{ field?: string; message: string }>;
+    errors?: Array<{ field?: string; message: string; code?: string }>;
+}
+
+export type AiReviewSeverity = "ERROR" | "WARNING" | "INFO";
+export type AiReviewCategory = "STRUCTURE" | "AMBIGUITY" | "CONFLICT" | "DRAFTING";
+
+export interface AiReviewRequest {
+    instruction?: string;
+    reference_document_id?: string;
+}
+
+export interface AiReviewIssue {
+    severity: AiReviewSeverity;
+    category: AiReviewCategory;
+    location: string | null;
+    line: number | null;
+    message: string;
+    suggestion: string;
+}
+
+export interface AiReviewResponse {
+    document_id: string;
+    version: number;
+    reference_document_id: string | null;
+    model: string;
+    summary: string;
+    issues: AiReviewIssue[];
+    reviewed_at: string;
 }
 
 export interface ApiLogEntry {

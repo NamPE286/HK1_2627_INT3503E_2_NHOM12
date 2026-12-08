@@ -8,7 +8,7 @@
         "dev:worker": "bun run build && bash -c 'if [ -f .dev.vars ]; then exec npx wrangler dev --port 8788 --config wrangler.jsonc; else exec npx wrangler dev --port 8788 --var API_BASE_URL:${API_BASE_URL:-http://localhost:8080} --config wrangler.jsonc; fi'",
         "build": "vite build",
         "deploy": "bun run build && wrangler deploy",
-        "test": "bun test worker/",
+        "test": "bun test worker/ tests/",
         "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.worker.json --noEmit",
         "prepare": "svelte-kit sync || true"
     },

@@ -1,7 +1,10 @@
+import { AI_REVIEW_INSTRUCTION_MAX, formatAiReviewError } from "$lib/ai-review";
 import { ApiClient } from "$lib/api";
 import { testIdempotencyConflict409, testInternal404, testUnauth401 } from "$lib/api-probes";
 import { SAMPLE_DRAFT } from "$lib/sample-draft";
 import type {
+    AiReviewRequest,
+    AiReviewResponse,
     ApiLogEntry,
     DocumentKind,
     DocumentVersion,
@@ -52,10 +55,18 @@ export class IdeStore {
     selectedProblem = $state<ProblemDetails | null>(null);
     statusMessage = $state("Ready");
 
+    // AI Review
+    aiReviewBusy = $state(false);
+    aiReviewResults = $state<Record<string, AiReviewResponse>>({});
+    aiReviewError = $state<string | null>(null);
+
     private jumpHandler: ((line: number) => void) | null = null;
 
     activeTab = $derived(this.tabs.find((t) => t.id === this.activeTabId) ?? null);
     activeWorkspace = $derived(this.workspaces.find((w) => w.id === this.activeWorkspaceId) ?? null);
+    activeAiReview = $derived(
+        this.activeTabId ? (this.aiReviewResults[this.activeTabId] ?? null) : null,
+    );
 
     constructor() {
         this.api.onLog = (entry) => {
@@ -66,7 +77,7 @@ export class IdeStore {
         };
     }
 
-    registerJumpHandler(fn: (line: number) => void) {
+    registerJumpHandler(fn: ((line: number) => void) | null) {
         this.jumpHandler = fn;
     }
 
@@ -123,6 +134,8 @@ export class IdeStore {
         this.activeTabId = null;
         this.outline = [];
         this.versions = [];
+        this.aiReviewResults = {};
+        this.aiReviewError = null;
         this.statusMessage = "Signed out";
     }
 
@@ -143,6 +156,8 @@ export class IdeStore {
         this.activeTabId = null;
         this.outline = [];
         this.versions = [];
+        this.aiReviewResults = {};
+        this.aiReviewError = null;
         await this.loadDocuments();
     }
 
@@ -292,8 +307,47 @@ export class IdeStore {
         const res = await this.api.deleteDocument(id);
         if (res.ok) {
             this.closeTab(id);
+            const { [id]: _removed, ...restReviews } = this.aiReviewResults;
+            this.aiReviewResults = restReviews;
             this.documents = this.documents.filter((d) => d.id !== id);
             this.searchResults = this.searchResults.filter((d) => d.id !== id);
+        }
+    }
+
+    async runAiReview(options: AiReviewRequest = {}) {
+        const target = this.activeTab;
+        if (!target || this.aiReviewBusy) return null;
+
+        const docId = target.id;
+        const instruction = options.instruction?.trim();
+        if (instruction && instruction.length > AI_REVIEW_INSTRUCTION_MAX) {
+            this.aiReviewError = `Hướng dẫn rà soát tối đa ${AI_REVIEW_INSTRUCTION_MAX} ký tự.`;
+            return null;
+        }
+
+        this.aiReviewBusy = true;
+        this.aiReviewError = null;
+        this.statusMessage = "Đang rà soát…";
+
+        try {
+            const res = await this.api.aiReview(docId, {
+                instruction: instruction || undefined,
+                reference_document_id: options.reference_document_id || undefined,
+            });
+            if (res.ok && res.data) {
+                this.aiReviewResults = { ...this.aiReviewResults, [docId]: res.data };
+                this.bottomPanelOpen = true;
+                this.bottomTab = "PROBLEMS";
+                this.statusMessage = `AI Review hoàn tất (${res.data.issues.length} vấn đề)`;
+                return res.data;
+            }
+            const message = formatAiReviewError(res.status, res.problem);
+            this.aiReviewError = message;
+            this.bottomPanelOpen = true;
+            this.statusMessage = message;
+            return null;
+        } finally {
+            this.aiReviewBusy = false;
         }
     }
 

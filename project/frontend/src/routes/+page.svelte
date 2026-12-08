@@ -2,6 +2,7 @@
     import { onMount } from "svelte";
     import AccountPane from "$lib/components/AccountPane.svelte";
     import ActivityBar from "$lib/components/ActivityBar.svelte";
+    import AiReviewBar from "$lib/components/AiReviewBar.svelte";
     import BottomPanel from "$lib/components/BottomPanel.svelte";
     import ExplorerPane from "$lib/components/ExplorerPane.svelte";
     import LegalEditor from "$lib/components/LegalEditor.svelte";
@@ -45,6 +46,7 @@
         <main class="main-column">
             {#if ide.tabs.length > 0}
                 <TabBar />
+                <AiReviewBar />
                 <LegalEditor />
             {:else}
                 <WelcomeScreen />
