@@ -11,6 +11,7 @@ Hệ thống soạn thảo, phân tích cấu trúc và quản lý phiên bản 
 | :--- | :--- |
 | [SRS.md](./project/docs/SRS.md) | Đặc tả nghiệp vụ, phạm vi MVP, thực thể & quy tắc miền |
 | [openapi.yaml](./project/backend/contracts/openapi.yaml) | Nguồn chuẩn duy nhất (Single Source of Truth) cho toàn bộ API & schema |
+| [DEMO-RUNBOOK.md](./project/docs/DEMO-RUNBOOK.md) | Runbook demo, phương án dự phòng offline/AI lỗi, bảng 23 endpoint & checklist deploy |
 | [project/README.md](./project/README.md) | Kiến trúc chi tiết, CI/CD, deploy Cloudflare & Postman/Newman |
 
 ---
@@ -32,12 +33,18 @@ Hệ thống soạn thảo, phân tích cấu trúc và quản lý phiên bản 
 
 Chạy local hoạt động **ngay lập tức không cần secret** (D1, KV, RS256 JWKS và Rate Limiter đều được Wrangler giả lập cục bộ). Nếu muốn tùy chỉnh, tạo file `.dev.vars` (đã được `.gitignore`):
 
-- `project/backend/.dev.vars` *(tùy chọn)*:
+- `project/backend/.dev.vars` *(tùy chọn — copy từ [`project/backend/.dev.vars.example`](./project/backend/.dev.vars.example), không bao giờ commit key thật)*:
   ```dotenv
   ALLOWED_ORIGIN=*
   FRONTEND_URL=http://localhost:8788
   ACCESS_TOKEN_TTL_SECONDS=3600
   REFRESH_TOKEN_TTL_SECONDS=604800
+
+  # Tùy chọn — bật tính năng rà soát AI (POST /api/v1/documents/:id/ai-review).
+  # Nếu bỏ trống, hệ thống vẫn chạy bình thường và riêng ai-review trả về 503 AI_UNAVAILABLE.
+  AI_API_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+  AI_API_KEY=replace-with-your-api-key
+  AI_MODEL=gemini-2.5-flash
   ```
 - `project/frontend/.dev.vars` *(tùy chọn)*:
   ```dotenv
@@ -54,9 +61,10 @@ bun run db:migrate   # Áp dụng migrations lên D1 cục bộ (.wrangler/state
 bun run db:seed      # Nạp dữ liệu mẫu idempotent (chạy lại nhiều lần không trùng)
 ```
 
-**Tài khoản demo sau khi seed** (khớp sẵn form đăng nhập trên giao diện):
-- Owner: `demo@lexide.vn` / `Password123!` (Workspace: `Vụ Pháp chế — Demo`, gồm 1 văn bản `CORPUS` + 1 văn bản `DRAFT`)
-- Editor: `editor@lexide.vn` / `Password123!`
+**Tài khoản demo sau khi seed** (khớp sẵn form đăng nhập trên giao diện, Workspace: `Vụ Pháp chế — Demo`):
+- **Owner:** `demo@lexide.vn` / `Password123!` (gồm 1 trích đoạn `CORPUS` từ `vbpl.vn` + 1 văn bản giả lập `DRAFT` `MOCK-DEMO-001`)
+- **Editor:** `editor@lexide.vn` / `Password123!` (đọc/ghi văn bản & chạy AI Review)
+- **Viewer:** `viewer@lexide.vn` / `Password123!` (chỉ đọc; mọi thao tác ghi văn bản & AI Review trả về `403 FORBIDDEN`)
 
 ## 5. Khởi chạy toàn bộ hệ thống cục bộ bằng Wrangler
 

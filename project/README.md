@@ -14,6 +14,7 @@ Hệ thống chạy hoàn toàn trên **Cloudflare Workers / Wrangler** với **
 | [`backend/contracts/openapi.yaml`](./backend/contracts/openapi.yaml) | **Single Source of Truth** cho toàn bộ API routes, tham số, request/response schemas và chuẩn lỗi RFC 9457. |
 | [`docs/DESIGN-DECISIONS.md`](./docs/DESIGN-DECISIONS.md) | Các quyết định kiến trúc (ADR-01..ADR-05: 2-Worker MVC, RS256 JWKS, D1/KV, Contract-First/Zod, 1-call AI). |
 | [`docs/LIMITATIONS.md`](./docs/LIMITATIONS.md) | Hiện trạng đã triển khai, phần MVP còn lại và các giới hạn kỹ thuật ngoài phạm vi. |
+| [`docs/DEMO-RUNBOOK.md`](./docs/DEMO-RUNBOOK.md) | Runbook demo, phương án dự phòng mất mạng/AI lỗi, bảng tra nhanh 23 endpoint & checklist deploy. |
 | [`ai-rules/README.md`](./ai-rules/README.md) | Bộ quy chuẩn SOA, MVC, bảo mật và kiểm thử áp dụng cho cả nhóm. |
 
 ---
@@ -23,10 +24,10 @@ Hệ thống chạy hoàn toàn trên **Cloudflare Workers / Wrangler** với **
 - **Đã triển khai:**
   - System discovery, `/healthz`, `/ready` (kiểm tra D1 + KV JWKS) và `/.well-known/jwks.json`.
   - Xác thực RS256 JWT + Refresh Token Rotation (phát hiện dùng lại token, thu hồi toàn bộ family) + `Idempotency-Key`.
-  - Multi-Workspace cô lập dữ liệu theo `X-Workspace-Id` và quản lý thành viên (`OWNER | EDITOR | VIEWER`).
+  - Multi-Workspace cô lập dữ liệu theo `X-Workspace-Id`, quản lý thành viên (`OWNER | EDITOR | VIEWER`) và khóa thao tác ghi + AI đối với `VIEWER` (`403 FORBIDDEN`).
   - Kho văn bản (`CORPUS | DRAFT`): CRUD, tìm kiếm/lọc, phân trang cursor, nhập `.txt`/`.docx`, tự động tăng phiên bản và tách cây mục lục `Chương → Điều → Khoản → Điểm`.
+  - Rà soát dự thảo bằng AI 1 lời gọi đồng bộ (`POST /api/v1/documents/:id/ai-review`), tích hợp trực tiếp vào bảng `PROBLEMS` trên Web IDE (`lexide-frontend`) kèm điều hướng nhảy dòng và xử lý lỗi RFC 9457 (`403`/`422`/`503`).
   - Web IDE (`lexide-frontend`) kết nối trực tiếp API thật, hiển thị `X-Correlation-Id` và lỗi chuẩn RFC 9457.
-- **Đang hoàn thiện cho MVP:** Khóa thao tác ghi đối với `VIEWER` (`403`) và bổ sung tính năng **Rà soát dự thảo bằng AI (1 lời gọi LLM đồng bộ, stateless)**.
 - **Cơ chế Validation & Chất lượng:**
   - Thiết kế Contract-First bằng OpenAPI 3.1 (`bun run contracts:lint` qua `@redocly/cli`) + AJV contract tests (`tests/contract.test.ts`).
   - Validation đầu vào runtime bằng Zod (`@hono/zod-validator` trong `src/validators/`) + chuẩn lỗi **RFC 9457** `application/problem+json` kèm `X-Correlation-Id`.
@@ -40,13 +41,17 @@ Hệ thống chạy hoàn toàn trên **Cloudflare Workers / Wrangler** với **
 ```bash
 cd project/backend
 bun install
+cp .dev.vars.example .dev.vars  # Tùy chọn: điền AI_API_URL, AI_API_KEY, AI_MODEL để bật AI Review
 bun run db:migrate
+bun run db:seed                 # Seed 3 tài khoản demo: OWNER, EDITOR, VIEWER (Password123!)
 bun run typecheck
 bun run contracts:lint
 bun run test
 ./scripts/e2e.sh
 bun run dev
 ```
+
+**Tài khoản demo cục bộ** (Workspace `Vụ Pháp chế — Demo`): `demo@lexide.vn` (`OWNER`), `editor@lexide.vn` (`EDITOR`), `viewer@lexide.vn` (`VIEWER`) — mật khẩu `Password123!`.
 
 ### 2. Frontend Worker (`http://localhost:8788`)
 ```bash
@@ -62,10 +67,13 @@ bun run dev:worker
 
 ## Deploy lên Cloudflare (2 Workers)
 
-1. Chạy migration lên D1 (`lexide-backend-db`) và deploy Backend Worker (`lexide-backend`):
+1. Nạp biến AI trên Cloudflare (không lưu key trong code/git), chạy migration lên D1 (`lexide-backend-db`) và deploy Backend Worker (`lexide-backend`):
    ```bash
    cd project/backend
-   ./scripts/migrate-remote.sh
+   npx wrangler secret put AI_API_KEY --config wrangler.jsonc
+   npx wrangler secret put AI_API_URL --config wrangler.jsonc
+   npx wrangler secret put AI_MODEL --config wrangler.jsonc
+   bun run db:migrate:remote
    ./scripts/deploy-backend.sh
    ```
 2. Deploy Frontend Worker (`lexide-frontend`):
@@ -82,7 +90,7 @@ bun run dev:worker
 
 ## Postman Collection & Newman
 
-- Collection: [`postman/lexide-backend.postman_collection.json`](./postman/lexide-backend.postman_collection.json) (6 folders, 44 requests)
+- Collection: [`postman/lexide-backend.postman_collection.json`](./postman/lexide-backend.postman_collection.json) (6 folders, 60 requests)
 - Production Environment: [`postman/lexide-prod.postman_environment.json`](./postman/lexide-prod.postman_environment.json)
 - Local Environment: [`postman/lexide-local.postman_environment.json`](./postman/lexide-local.postman_environment.json)
 

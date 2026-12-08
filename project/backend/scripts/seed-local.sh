@@ -16,4 +16,7 @@ CI=true npx --prefix "$ROOT_DIR" wrangler d1 execute lexide-backend-db \
     --file "$ROOT_DIR/scripts/seed-local.sql"
 
 echo "Local D1 seed applied successfully."
-echo "Demo account: demo@lexide.vn / Password123! (Workspace: Vụ Pháp chế — Demo)"
+echo "Demo accounts (Workspace: Vụ Pháp chế — Demo):"
+echo "  Owner : demo@lexide.vn   / Password123!"
+echo "  Editor: editor@lexide.vn / Password123!"
+echo "  Viewer: viewer@lexide.vn / Password123!"
