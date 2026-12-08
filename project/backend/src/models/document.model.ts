@@ -1,4 +1,5 @@
 import type { DocumentKind } from "../types";
+import { decodeKeysetCursor, encodeKeysetCursor } from "../lib/cursor";
 import { prepareSaveIdempotency, type IdempotencyRow } from "./idempotency.model";
 
 export interface DocumentRow {
@@ -89,8 +90,12 @@ export async function listDocuments(
         params.push(like, like);
     }
     if (opts.cursor) {
-        where.push("id < ?");
-        params.push(opts.cursor);
+        const decoded = decodeKeysetCursor(opts.cursor);
+        if (!decoded) {
+            throw new Error("Invalid pagination cursor.");
+        }
+        where.push("(updated_at < ? OR (updated_at = ? AND id < ?))");
+        params.push(decoded.t, decoded.t, decoded.id);
     }
     params.push(opts.limit + 1);
 
@@ -106,7 +111,7 @@ export async function listDocuments(
     const rows = hasMore ? results.slice(0, opts.limit) : results;
     return {
         rows,
-        nextCursor: hasMore && rows.length > 0 ? rows[rows.length - 1]!.id : null,
+        nextCursor: hasMore && rows.length > 0 ? encodeKeysetCursor(rows[rows.length - 1]!.updated_at, rows[rows.length - 1]!.id) : null,
         hasMore,
     };
 }

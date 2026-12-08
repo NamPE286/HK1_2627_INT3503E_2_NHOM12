@@ -5,6 +5,7 @@ import { requireAuth, requireWorkspaceAccess, requireWorkspaceWrite } from "../m
 import type { AppEnv } from "../types";
 import {
     createDocumentSchema,
+    documentIdParamSchema,
     documentVersionQuerySchema,
     listDocumentsQuerySchema,
     updateDocumentSchema,
@@ -23,14 +24,25 @@ export function createDocumentRoutes(): Hono<AppEnv> {
     app.get("/", zValidator("query", listDocumentsQuerySchema, zodErrorHook), (c) =>
         DocumentController.list(c, c.req.valid("query")),
     );
-    app.get("/:id", (c) => DocumentController.get(c));
-    app.put("/:id", requireWorkspaceWrite, zValidator("json", updateDocumentSchema, zodErrorHook), (c) =>
-        DocumentController.update(c, c.req.valid("json")),
+    app.get("/:id", zValidator("param", documentIdParamSchema, zodErrorHook), (c) => DocumentController.get(c));
+    app.put(
+        "/:id",
+        requireWorkspaceWrite,
+        zValidator("param", documentIdParamSchema, zodErrorHook),
+        zValidator("json", updateDocumentSchema, zodErrorHook),
+        (c) => DocumentController.update(c, c.req.valid("json")),
     );
-    app.delete("/:id", requireWorkspaceWrite, (c) => DocumentController.remove(c));
-    app.get("/:id/versions", (c) => DocumentController.listVersions(c));
-    app.get("/:id/outline", zValidator("query", documentVersionQuerySchema.partial(), zodErrorHook), (c) =>
-        DocumentController.getOutline(c, c.req.valid("query")),
+    app.delete("/:id", requireWorkspaceWrite, zValidator("param", documentIdParamSchema, zodErrorHook), (c) =>
+        DocumentController.remove(c),
+    );
+    app.get("/:id/versions", zValidator("param", documentIdParamSchema, zodErrorHook), (c) =>
+        DocumentController.listVersions(c),
+    );
+    app.get(
+        "/:id/outline",
+        zValidator("param", documentIdParamSchema, zodErrorHook),
+        zValidator("query", documentVersionQuerySchema.partial(), zodErrorHook),
+        (c) => DocumentController.getOutline(c, c.req.valid("query")),
     );
 
     return app;

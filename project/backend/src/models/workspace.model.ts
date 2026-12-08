@@ -1,3 +1,5 @@
+import { decodeKeysetCursor, encodeKeysetCursor } from "../lib/cursor";
+
 export interface WorkspaceRow {
     id: string;
     name: string;
@@ -38,18 +40,26 @@ export async function listWorkspacesForUser(
     userId: string,
     opts: { limit: number; cursor?: string },
 ): Promise<{ rows: WorkspaceRow[]; hasMore: boolean; nextCursor: string | null }> {
+    const decodedCursor = opts.cursor ? decodeKeysetCursor(opts.cursor) : null;
+    if (opts.cursor && !decodedCursor) {
+        throw new Error("Invalid pagination cursor.");
+    }
+
     const sql = `SELECT w.id, w.name, w.owner_user_id AS owner_id, w.status, w.created_at, wm.member_role
          FROM workspaces w
          JOIN workspace_members wm ON wm.workspace_id = w.id
-         WHERE wm.user_id = ? AND w.status = 'ACTIVE' ${opts.cursor ? "AND w.created_at < ?" : ""}
-         ORDER BY w.created_at DESC
+         WHERE wm.user_id = ? AND w.status = 'ACTIVE' ${decodedCursor ? "AND (w.created_at < ? OR (w.created_at = ? AND w.id < ?))" : ""}
+         ORDER BY w.created_at DESC, w.id DESC
          LIMIT ?`;
-    const binds = opts.cursor ? [userId, opts.cursor, opts.limit + 1] : [userId, opts.limit + 1];
+    const binds = decodedCursor
+        ? [userId, decodedCursor.t, decodedCursor.t, decodedCursor.id, opts.limit + 1]
+        : [userId, opts.limit + 1];
     const results = (await db.prepare(sql).bind(...binds).all<WorkspaceRow>()).results ?? [];
 
     const hasMore = results.length > opts.limit;
     const rows = results.slice(0, opts.limit);
-    const nextCursor = hasMore && rows.length > 0 ? rows[rows.length - 1]!.created_at : null;
+    const nextCursor =
+        hasMore && rows.length > 0 ? encodeKeysetCursor(rows[rows.length - 1]!.created_at, rows[rows.length - 1]!.id) : null;
 
     return { rows, hasMore, nextCursor };
 }

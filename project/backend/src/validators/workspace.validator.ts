@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { decodeKeysetCursor } from "../lib/cursor";
 import { UUID_RE } from "../lib/hash";
 
 export const workspaceIdParamSchema = z.object({
@@ -11,7 +12,11 @@ export const createWorkspaceSchema = z.object({
 
 export const listWorkspacesQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
-    cursor: z.string().optional(),
+    cursor: z
+        .string()
+        .min(1)
+        .refine((v) => decodeKeysetCursor(v) !== null, { message: "Invalid pagination cursor." })
+        .optional(),
 });
 
 export const addMemberSchema = z.object({

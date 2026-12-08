@@ -1,15 +1,18 @@
 import { z } from "zod";
+import { decodeKeysetCursor } from "../lib/cursor";
 
 export const documentKindSchema = z.enum(["CORPUS", "DRAFT"]);
 
-export const createDocumentSchema = z.object({
-    title: z.string().trim().min(1).max(300),
-    kind: documentKindSchema,
-    doc_number: z.string().trim().min(1).max(120).optional(),
-    doc_type: z.string().trim().min(1).max(120).optional(),
-    issuing_body: z.string().trim().min(1).max(200).optional(),
-    content: z.string().min(1),
-});
+export const createDocumentSchema = z
+    .object({
+        title: z.string().trim().min(1).max(300),
+        kind: documentKindSchema,
+        doc_number: z.string().trim().min(1).max(120).optional(),
+        doc_type: z.string().trim().min(1).max(120).optional(),
+        issuing_body: z.string().trim().min(1).max(200).optional(),
+        content: z.string().min(1),
+    })
+    .strict();
 
 export const updateDocumentSchema = z
     .object({
@@ -21,6 +24,7 @@ export const updateDocumentSchema = z
         content: z.string().min(1).optional(),
         change_note: z.string().trim().max(500).optional(),
     })
+    .strict()
     .refine(
         (v) =>
             v.title !== undefined ||
@@ -32,15 +36,26 @@ export const updateDocumentSchema = z
         { message: "At least one updatable field is required" },
     );
 
+export const documentIdParamSchema = z.object({
+    id: z.string().uuid("Document ID must be a valid UUID."),
+});
+
 export const listDocumentsQuerySchema = z.object({
     kind: documentKindSchema.optional(),
     q: z.string().trim().max(200).optional(),
-    cursor: z.string().optional(),
+    cursor: z
+        .string()
+        .min(1)
+        .refine((v) => decodeKeysetCursor(v) !== null, { message: "Invalid pagination cursor." })
+        .optional(),
     limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 export const documentVersionQuerySchema = z.object({
-    version: z.coerce.number().int().min(1),
+    version: z.preprocess(
+        (val) => (val === "" ? NaN : val),
+        z.coerce.number().int().min(1),
+    ),
 });
 
 export const importFieldsSchema = z.object({
