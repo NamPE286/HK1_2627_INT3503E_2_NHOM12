@@ -25,7 +25,7 @@ export function formatReviewedAt(iso: string): string {
 }
 
 export function formatAiReviewError(status: number, problem?: ProblemDetails): string {
-    const code = (problem?.code ?? problem?.error_code ?? "").toUpperCase();
+    const code = (problem?.code ?? "").toUpperCase();
     const type = (problem?.type ?? "").toLowerCase();
 
     if (status === 403) {

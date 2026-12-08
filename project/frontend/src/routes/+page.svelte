@@ -61,14 +61,6 @@
 </div>
 
 <style>
-    :global(body) {
-        margin: 0;
-        padding: 0;
-        background: #1e1e1e;
-        color: #cccccc;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        overflow: hidden;
-    }
     .workbench {
         display: flex;
         flex-direction: column;
@@ -84,8 +76,8 @@
     }
     .sidebar {
         width: 270px;
-        background: #252526;
-        border-right: 1px solid #1e1e1e;
+        background: var(--bg-panel);
+        border-right: 1px solid var(--bg-editor);
         flex-shrink: 0;
         overflow: hidden;
     }

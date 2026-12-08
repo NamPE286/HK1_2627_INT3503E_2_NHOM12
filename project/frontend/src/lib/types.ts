@@ -57,7 +57,6 @@ export interface ProblemDetails {
     instance?: string;
     correlation_id?: string;
     code?: string;
-    error_code?: string;
     errors?: Array<{ field?: string; message: string; code?: string }>;
 }
 

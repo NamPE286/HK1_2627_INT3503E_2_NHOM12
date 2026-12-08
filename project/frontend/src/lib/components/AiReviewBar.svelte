@@ -36,7 +36,7 @@
                     id="ai-review-instruction"
                     name="instruction"
                     type="text"
-                    class="input"
+                    class="ide-input compact-input"
                     maxlength={AI_REVIEW_INSTRUCTION_MAX}
                     bind:value={instruction}
                     placeholder="Tuỳ chọn (≤ 500 ký tự), VD: kiểm tra mâu thuẫn mức phạt…"
@@ -55,7 +55,7 @@
                 <select
                     id="ai-review-ref"
                     name="reference_document_id"
-                    class="input select"
+                    class="ide-input compact-input select"
                     bind:value={referenceDocumentId}
                     onchange={() => {
                         if (store.aiReviewError) store.aiReviewError = null;
@@ -69,7 +69,7 @@
             </div>
 
             <button
-                class="review-btn"
+                class="ide-btn review-btn"
                 type="submit"
                 disabled={store.aiReviewBusy}
                 aria-busy={store.aiReviewBusy}
@@ -92,7 +92,7 @@
 
         {#if store.aiReviewError}
             <div class="error-banner" role="alert">
-                <AlertCircle size={14} class="shrink-0" aria-hidden="true" />
+                <AlertCircle size={14} aria-hidden="true" />
                 <span class="error-text">{store.aiReviewError}</span>
                 <button
                     type="button"
@@ -106,7 +106,7 @@
                 </button>
                 <button
                     type="button"
-                    class="dismiss-btn"
+                    class="ide-icon-btn dismiss-btn"
                     onclick={() => (store.aiReviewError = null)}
                     aria-label="Đóng thông báo lỗi"
                 >
@@ -119,8 +119,8 @@
 
 <style>
     .ai-review-bar {
-        background: #252526;
-        border-bottom: 1px solid #1e1e1e;
+        background: var(--bg-panel);
+        border-bottom: 1px solid var(--bg-editor);
         padding: 5px 10px;
         display: flex;
         flex-direction: column;
@@ -148,60 +148,33 @@
     }
     .field-label {
         font-size: 11px;
-        color: #9cdcfe;
+        color: var(--accent-link);
         white-space: nowrap;
         flex-shrink: 0;
     }
-    .input {
-        flex: 1;
-        min-width: 0;
-        background: #3c3c3c;
-        border: 1px solid #4c4c4c;
-        color: #cccccc;
+    .compact-input {
         padding: 3px 7px;
         font-size: 11px;
-        border-radius: 2px;
-    }
-    .input:focus-visible,
-    .review-btn:focus-visible,
-    .link-btn:focus-visible,
-    .dismiss-btn:focus-visible {
-        outline: 2px solid #007acc;
-        outline-offset: 1px;
     }
     .select {
         max-width: 210px;
     }
     .char-count {
         font-size: 10px;
-        color: #858585;
+        color: var(--text-muted);
         font-variant-numeric: tabular-nums;
         flex-shrink: 0;
     }
     .review-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        background: #0e639c;
-        color: #ffffff;
-        border: none;
         padding: 4px 10px;
-        font-size: 11px;
         font-weight: 500;
-        border-radius: 2px;
-        cursor: pointer;
-        flex-shrink: 0;
-    }
-    .review-btn:hover:not(:disabled) {
-        background: #1177bb;
     }
     .review-btn:disabled {
-        opacity: 0.65;
         cursor: wait;
     }
     .unsaved-hint {
         font-size: 10px;
-        color: #e5c07b;
+        color: var(--warn);
         white-space: nowrap;
     }
     .error-banner {
@@ -209,10 +182,10 @@
         align-items: center;
         gap: 8px;
         padding: 5px 8px;
-        background: #3a1d1d;
-        border: 1px solid #a1260d;
+        background: var(--bg-error);
+        border: 1px solid var(--border-error);
         border-radius: 2px;
-        color: #f48771;
+        color: var(--text-err);
         font-size: 11px;
     }
     .error-text {
@@ -220,36 +193,15 @@
         min-width: 0;
     }
     .link-btn {
-        background: transparent;
         border: 1px solid #f4877166;
         color: #ffd6cc;
         font-size: 10px;
         padding: 2px 6px;
         border-radius: 2px;
-        cursor: pointer;
         flex-shrink: 0;
     }
     .dismiss-btn {
-        background: transparent;
-        border: none;
-        color: #f48771;
+        color: var(--text-err);
         padding: 2px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-    }
-    .dismiss-btn:hover {
-        color: #ffffff;
-    }
-    :global(.spin) {
-        animation: ai-spin 1s linear infinite;
-    }
-    @keyframes ai-spin {
-        from {
-            transform: rotate(0deg);
-        }
-        to {
-            transform: rotate(360deg);
-        }
     }
 </style>

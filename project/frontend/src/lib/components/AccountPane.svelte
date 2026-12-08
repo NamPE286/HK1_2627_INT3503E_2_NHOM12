@@ -2,8 +2,10 @@
     import { LogIn, LogOut, RefreshCw, ShieldAlert } from "lucide-svelte";
     import { ide } from "$lib/stores/ide.svelte";
 
+    const probes = ["401", "404", "409"] as const;
+
     function updateBase() {
-        ide.api.baseUrl = ide.apiBase.replace(/\/+$/, "");
+        ide.api.setBaseUrl(ide.apiBase);
         ide.checkGateway();
     }
 </script>
@@ -11,11 +13,11 @@
 <div class="pane">
     <div class="pane-header">ACCOUNT & BACKEND</div>
 
-    <div class="section">
-        <div class="section-title">BACKEND API</div>
+    <div class="pane-section">
+        <div class="pane-section-title">BACKEND API</div>
         <div class="row">
-            <input class="input" bind:value={ide.apiBase} placeholder="http://localhost:8080" />
-            <button class="icon-btn" onclick={updateBase} title="Check Backend API">
+            <input class="ide-input" bind:value={ide.apiBase} placeholder="http://localhost:8080" />
+            <button class="ide-icon-btn refresh-btn" onclick={updateBase} title="Check Backend API">
                 <RefreshCw size={14} />
             </button>
         </div>
@@ -27,121 +29,48 @@
         </div>
     </div>
 
-    <div class="section">
-        <div class="section-title">AUTHENTICATION</div>
+    <div class="pane-section">
+        <div class="pane-section-title">AUTHENTICATION</div>
         {#if ide.isAuthenticated}
-            <p class="muted">Signed in as <strong>{ide.email}</strong></p>
-            <button class="btn secondary" onclick={() => ide.logout()}>
+            <p class="signed-in">Signed in as <strong>{ide.email}</strong></p>
+            <button class="ide-btn secondary" onclick={() => ide.logout()}>
                 <LogOut size={13} />
                 <span>Sign Out</span>
             </button>
         {:else}
-            <input class="input" type="email" bind:value={ide.email} placeholder="Email" />
-            <input class="input" type="password" bind:value={ide.password} placeholder="Password" />
-            <input class="input" bind:value={ide.fullName} placeholder="Full Name" />
-            <button
-                class="btn"
-                onclick={() => ide.loginOrRegister()}
-                disabled={ide.authBusy}
-            >
+            <input class="ide-input" type="email" bind:value={ide.email} placeholder="Email" />
+            <input class="ide-input" type="password" bind:value={ide.password} placeholder="Password" />
+            <input class="ide-input" bind:value={ide.fullName} placeholder="Full Name" />
+            <button class="ide-btn" onclick={() => ide.loginOrRegister()} disabled={ide.authBusy}>
                 <LogIn size={13} />
                 <span>{ide.authBusy ? "Signing in…" : "Sign In / Register"}</span>
             </button>
         {/if}
     </div>
 
-    <div class="section">
-        <div class="section-title">DIAGNOSTIC PROBES</div>
+    <div class="pane-section">
+        <div class="pane-section-title">DIAGNOSTIC PROBES</div>
         <div class="probe-grid">
-            <button class="btn secondary" onclick={() => ide.runProbe("401")}>
-                <ShieldAlert size={12} />
-                <span>Probe 401</span>
-            </button>
-            <button class="btn secondary" onclick={() => ide.runProbe("404")}>
-                <ShieldAlert size={12} />
-                <span>Probe 404</span>
-            </button>
-            <button class="btn secondary" onclick={() => ide.runProbe("409")}>
-                <ShieldAlert size={12} />
-                <span>Probe 409</span>
-            </button>
+            {#each probes as code}
+                <button class="ide-btn secondary" onclick={() => ide.runProbe(code)}>
+                    <ShieldAlert size={12} />
+                    <span>Probe {code}</span>
+                </button>
+            {/each}
         </div>
     </div>
 </div>
 
 <style>
-    .pane {
-        display: flex;
-        flex-direction: column;
-        height: 100%;
-        overflow-y: auto;
-        font-size: 12px;
-        color: #cccccc;
-    }
-    .pane-header {
-        padding: 8px 12px;
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        color: #bbbbbb;
-    }
-    .section {
-        padding: 8px 12px;
-        border-top: 1px solid #2b2b2b;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-    }
-    .section-title {
-        font-size: 10px;
-        font-weight: 700;
-        color: #858585;
-        letter-spacing: 0.06em;
-    }
     .row {
         display: flex;
         gap: 4px;
     }
-    .input {
-        width: 100%;
-        background: #3c3c3c;
-        border: 1px solid #3c3c3c;
-        color: #cccccc;
-        padding: 4px 6px;
-        font-size: 12px;
-        border-radius: 2px;
-        box-sizing: border-box;
-    }
-    .icon-btn {
-        background: #3c3c3c;
-        border: none;
-        color: #cccccc;
+    .refresh-btn {
+        background: var(--bg-input);
+        color: var(--text);
         padding: 4px 6px;
         border-radius: 2px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-    }
-    .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        background: #0e639c;
-        color: #ffffff;
-        border: none;
-        padding: 5px 8px;
-        font-size: 12px;
-        border-radius: 2px;
-        cursor: pointer;
-    }
-    .btn.secondary {
-        background: #3c3c3c;
-        color: #cccccc;
-    }
-    .btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
     }
     .probe-grid {
         display: grid;
@@ -150,15 +79,15 @@
     }
     .status-line {
         font-size: 11px;
-        color: #858585;
+        color: var(--text-muted);
     }
     .status-line .online {
-        color: #4ec9b0;
+        color: var(--ok);
         font-weight: 600;
     }
-    .muted {
+    .signed-in {
         margin: 0;
         font-size: 11px;
-        color: #9cdcfe;
+        color: var(--accent-link);
     }
 </style>

@@ -1,7 +1,6 @@
 <script lang="ts">
     import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
     import { EditorState } from "@codemirror/state";
-    import { oneDark } from "@codemirror/theme-one-dark";
     import {
         EditorView,
         highlightActiveLine,
@@ -16,7 +15,7 @@
     let host: HTMLDivElement | undefined = $state();
     let view: EditorView | undefined;
     let currentTabId: string | null = null;
-    let suppressingUpdate = false;
+    const tabStates = new Map<string, EditorState>();
 
     const vscodeTheme = EditorView.theme(
         {
@@ -28,6 +27,11 @@
                 fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
             },
             ".cm-scroller": { overflow: "auto" },
+            ".cm-content": { caretColor: "#aeafad" },
+            ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#aeafad" },
+            "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
+                backgroundColor: "#264f78",
+            },
             ".cm-gutters": {
                 backgroundColor: "#1e1e1e",
                 color: "#858585",
@@ -38,6 +42,35 @@
         },
         { dark: true },
     );
+
+    const extensions = [
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        highlightActiveLine(),
+        history(),
+        keymap.of([...defaultKeymap, ...historyKeymap]),
+        vscodeTheme,
+        EditorView.lineWrapping,
+        EditorView.updateListener.of((update) => {
+            if (update.selectionSet || update.docChanged) {
+                syncCursor(update.state);
+            }
+            if (update.docChanged) {
+                ide.updateActiveContent(update.state.doc.toString());
+            }
+        }),
+    ];
+
+    function syncCursor(state: EditorState) {
+        const head = state.selection.main.head;
+        const lineInfo = state.doc.lineAt(head);
+        ide.cursorLine = lineInfo.number;
+        ide.cursorCol = head - lineInfo.from + 1;
+    }
+
+    function createEditorState(doc: string): EditorState {
+        return EditorState.create({ doc, extensions });
+    }
 
     function jumpToLine(line: number) {
         if (!view) return;
@@ -52,55 +85,37 @@
 
     onMount(() => {
         if (!host) return;
-        const startDoc = ide.activeTab?.content ?? "";
-        currentTabId = ide.activeTab?.id ?? null;
+        const initialTab = ide.activeTab;
+        const initialState = createEditorState(initialTab?.content ?? "");
+        currentTabId = initialTab?.id ?? null;
+        if (currentTabId) tabStates.set(currentTabId, initialState);
 
-        view = new EditorView({
-            state: EditorState.create({
-                doc: startDoc,
-                extensions: [
-                    lineNumbers(),
-                    highlightActiveLineGutter(),
-                    highlightActiveLine(),
-                    history(),
-                    keymap.of([...defaultKeymap, ...historyKeymap]),
-                    oneDark,
-                    vscodeTheme,
-                    EditorView.lineWrapping,
-                    EditorView.updateListener.of((update) => {
-                        if (update.selectionSet || update.docChanged) {
-                            const head = update.state.selection.main.head;
-                            const lineInfo = update.state.doc.lineAt(head);
-                            ide.cursorLine = lineInfo.number;
-                            ide.cursorCol = head - lineInfo.from + 1;
-                        }
-                        if (update.docChanged && !suppressingUpdate) {
-                            ide.updateActiveContent(update.state.doc.toString());
-                        }
-                    }),
-                ],
-            }),
-            parent: host,
-        });
-
+        view = new EditorView({ state: initialState, parent: host });
+        syncCursor(initialState);
         ide.registerJumpHandler(jumpToLine);
     });
 
     $effect(() => {
         const tab = ide.activeTab;
-        if (!view || !tab) return;
-        if (tab.id !== currentTabId) {
-            currentTabId = tab.id;
-            suppressingUpdate = true;
-            view.dispatch({
-                changes: { from: 0, to: view.state.doc.length, insert: tab.content },
-            });
-            suppressingUpdate = false;
+        const openIds = new Set(ide.tabs.map((t) => t.id));
+        for (const id of tabStates.keys()) {
+            if (!openIds.has(id)) tabStates.delete(id);
         }
+
+        if (!view || !tab || tab.id === currentTabId) return;
+        if (currentTabId && openIds.has(currentTabId)) {
+            tabStates.set(currentTabId, view.state);
+        }
+        const nextState = tabStates.get(tab.id) ?? createEditorState(tab.content);
+        tabStates.set(tab.id, nextState);
+        currentTabId = tab.id;
+        view.setState(nextState);
+        syncCursor(nextState);
     });
 
     onDestroy(() => {
         ide.registerJumpHandler(null);
+        tabStates.clear();
         view?.destroy();
         view = undefined;
     });
@@ -123,7 +138,7 @@
         flex-direction: column;
         flex: 1;
         min-height: 0;
-        background: #1e1e1e;
+        background: var(--bg-editor);
     }
     .breadcrumb {
         height: 24px;
@@ -132,13 +147,13 @@
         align-items: center;
         gap: 6px;
         font-size: 11px;
-        color: #858585;
-        background: #1e1e1e;
-        border-bottom: 1px solid #252526;
+        color: var(--text-muted);
+        background: var(--bg-editor);
+        border-bottom: 1px solid var(--bg-panel);
         flex-shrink: 0;
     }
     .crumb-title {
-        color: #cccccc;
+        color: var(--text);
     }
     .cm-host {
         flex: 1;

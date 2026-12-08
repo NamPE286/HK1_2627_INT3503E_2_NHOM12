@@ -1,6 +1,5 @@
 import { AI_REVIEW_INSTRUCTION_MAX, formatAiReviewError } from "$lib/ai-review";
 import { ApiClient } from "$lib/api";
-import { testIdempotencyConflict409, testInternal404, testUnauth401 } from "$lib/api-probes";
 import { SAMPLE_DRAFT } from "$lib/sample-draft";
 import type {
     AiReviewRequest,
@@ -123,6 +122,15 @@ export class IdeStore {
         }
     }
 
+    private resetEditor() {
+        this.tabs = [];
+        this.activeTabId = null;
+        this.outline = [];
+        this.versions = [];
+        this.aiReviewResults = {};
+        this.aiReviewError = null;
+    }
+
     async logout() {
         await this.api.logout();
         this.isAuthenticated = false;
@@ -130,12 +138,7 @@ export class IdeStore {
         this.activeWorkspaceId = "";
         this.documents = [];
         this.searchResults = [];
-        this.tabs = [];
-        this.activeTabId = null;
-        this.outline = [];
-        this.versions = [];
-        this.aiReviewResults = {};
-        this.aiReviewError = null;
+        this.resetEditor();
         this.statusMessage = "Signed out";
     }
 
@@ -152,12 +155,7 @@ export class IdeStore {
     async selectWorkspace(id: string) {
         this.activeWorkspaceId = id;
         this.api.workspaceId = id;
-        this.tabs = [];
-        this.activeTabId = null;
-        this.outline = [];
-        this.versions = [];
-        this.aiReviewResults = {};
-        this.aiReviewError = null;
+        this.resetEditor();
         await this.loadDocuments();
     }
 
@@ -257,11 +255,10 @@ export class IdeStore {
     }
 
     updateActiveContent(content: string) {
-        const id = this.activeTabId;
-        if (!id) return;
-        this.tabs = this.tabs.map((t) =>
-            t.id === id ? { ...t, content, dirty: content !== t.savedContent } : t,
-        );
+        const tab = this.activeTab;
+        if (!tab) return;
+        tab.content = content;
+        tab.dirty = content !== tab.savedContent;
     }
 
     async saveActiveTab() {
@@ -271,16 +268,12 @@ export class IdeStore {
         const res = await this.api.updateDocument(id, title, content);
         if (res.ok && res.data) {
             const updated = res.data;
-            this.tabs = this.tabs.map((t) =>
-                t.id === id
-                    ? {
-                          ...t,
-                          version: updated.version,
-                          savedContent: content,
-                          dirty: t.content !== content,
-                      }
-                    : t,
-            );
+            const tab = this.tabs.find((t) => t.id === id);
+            if (tab) {
+                tab.version = updated.version;
+                tab.savedContent = content;
+                tab.dirty = tab.content !== content;
+            }
             if (this.activeTabId === id) {
                 this.outline = updated.outline ?? this.outline;
                 await this.loadVersions(id);
@@ -354,9 +347,18 @@ export class IdeStore {
     async runProbe(kind: "401" | "404" | "409") {
         this.bottomPanelOpen = true;
         this.bottomTab = "OUTPUT";
-        if (kind === "401") await testUnauth401(this.api);
-        else if (kind === "404") await testInternal404(this.api);
-        else await testIdempotencyConflict409(this.api, this.email);
+        if (kind === "401") {
+            await this.api.request("GET", "/api/v1/documents", { auth: false, workspace: false });
+        } else if (kind === "404") {
+            await this.api.request("GET", "/internal/v1/documents", { auth: false, workspace: false });
+        } else {
+            await this.api.register(
+                `conflict-${Date.now()}@lexide.vn`,
+                "Password123!",
+                "Conflict Test",
+                `reg-${this.email}`,
+            );
+        }
     }
 }
 

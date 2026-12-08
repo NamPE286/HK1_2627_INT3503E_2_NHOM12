@@ -4,6 +4,11 @@
     import type { OutlineNode } from "$lib/types";
     import OutlineTree from "./OutlineTree.svelte";
 
+    const KIND_PREFIX: Partial<Record<OutlineNode["kind"], string>> = {
+        CHAPTER: "Chương",
+        ARTICLE: "Điều",
+    };
+
     let { nodes, depth = 0 }: { nodes: OutlineNode[]; depth?: number } = $props();
     let collapsed = $state<Record<string, boolean>>({});
 
@@ -11,24 +16,13 @@
         return `${node.kind}:${node.start_line}:${node.number}`;
     }
 
-    function toggle(key: string) {
-        collapsed[key] = !collapsed[key];
-    }
-
     function formatLabel(node: OutlineNode): string {
         const num = node.number?.trim() ?? "";
         const title = node.title?.trim() ?? "";
-        if (node.kind === "CHAPTER") {
-            const cleanNum = num.replace(/^Chương\s+/i, "");
-            return cleanNum
-                ? `Chương ${cleanNum}${title ? `. ${title}` : ""}`
-                : title || "Chương";
-        }
-        if (node.kind === "ARTICLE") {
-            const cleanNum = num.replace(/^Điều\s+/i, "");
-            return cleanNum
-                ? `Điều ${cleanNum}${title ? `. ${title}` : ""}`
-                : title || "Điều";
+        const prefix = KIND_PREFIX[node.kind];
+        if (prefix) {
+            const label = num ? `${prefix} ${num.replace(new RegExp(`^${prefix}\\s+`, "i"), "")}` : "";
+            return [label, title].filter(Boolean).join(". ") || prefix;
         }
         return [num, title].filter(Boolean).join(". ") || node.kind;
     }
@@ -44,7 +38,7 @@
                 {#if hasChildren}
                     <button
                         class="chev-btn"
-                        onclick={() => toggle(key)}
+                        onclick={() => (collapsed[key] = !collapsed[key])}
                         aria-label="Toggle section"
                     >
                         {#if isCollapsed}
@@ -86,14 +80,11 @@
         border-radius: 3px;
     }
     .outline-row:hover {
-        background: #2a2d2e;
+        background: var(--bg-hover);
     }
     .chev-btn {
-        background: transparent;
-        border: none;
-        color: #858585;
+        color: var(--text-muted);
         padding: 2px;
-        cursor: pointer;
         display: flex;
         align-items: center;
         flex-shrink: 0;
@@ -105,12 +96,8 @@
     .node-btn {
         flex: 1;
         min-width: 0;
-        background: transparent;
-        border: none;
-        color: #cccccc;
         font-size: 12px;
         text-align: left;
-        cursor: pointer;
         display: flex;
         align-items: center;
         justify-content: space-between;

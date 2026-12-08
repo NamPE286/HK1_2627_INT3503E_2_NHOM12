@@ -46,7 +46,7 @@
         </div>
         <button
             type="button"
-            class="close-btn"
+            class="ide-icon-btn"
             onclick={() => (store.bottomPanelOpen = false)}
             aria-label="Close Panel"
         >
@@ -211,7 +211,7 @@
                     <span>RFC 9457 ProblemDetails ({store.selectedProblem.status})</span>
                     <button
                         type="button"
-                        class="close-btn"
+                        class="ide-icon-btn"
                         onclick={() => (store.selectedProblem = null)}
                         aria-label="Close ProblemDetails"
                     >
@@ -227,8 +227,8 @@
 <style>
     .bottom-panel {
         height: 240px;
-        background: #1e1e1e;
-        border-top: 1px solid #2b2b2b;
+        background: var(--bg-editor);
+        border-top: 1px solid var(--border);
         display: flex;
         flex-direction: column;
         flex-shrink: 0;
@@ -239,8 +239,8 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        border-bottom: 1px solid #2b2b2b;
-        background: #252526;
+        border-bottom: 1px solid var(--border);
+        background: var(--bg-panel);
         flex-shrink: 0;
     }
     .panel-tabs {
@@ -248,39 +248,24 @@
         gap: 12px;
     }
     .panel-tab {
-        background: transparent;
-        border: none;
         border-bottom: 2px solid transparent;
-        color: #858585;
+        color: var(--text-muted);
         font-size: 11px;
         padding: 6px 2px;
-        cursor: pointer;
         display: inline-flex;
         align-items: center;
         gap: 5px;
     }
     .panel-tab.active {
-        color: #ffffff;
-        border-bottom-color: #007acc;
+        color: var(--text-bright);
+        border-bottom-color: var(--accent);
     }
     .count {
-        background: #a1260d;
-        color: #ffffff;
+        background: var(--border-error);
+        color: var(--text-bright);
         border-radius: 8px;
         padding: 0 5px;
         font-size: 10px;
-    }
-    .close-btn {
-        background: transparent;
-        border: none;
-        color: #858585;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        padding: 2px;
-    }
-    .close-btn:hover {
-        color: #ffffff;
     }
     .panel-body {
         flex: 1;
@@ -292,7 +277,6 @@
         flex: 1;
         overflow: auto;
         font-size: 11px;
-        color: #cccccc;
     }
     table {
         width: 100%;
@@ -301,25 +285,22 @@
     thead th {
         position: sticky;
         top: 0;
-        background: #252526;
+        background: var(--bg-panel);
         text-align: left;
         padding: 4px 8px;
-        color: #858585;
+        color: var(--text-muted);
         font-weight: 600;
-        border-bottom: 1px solid #2b2b2b;
+        border-bottom: 1px solid var(--border);
     }
     tbody td {
         padding: 3px 8px;
-        border-bottom: 1px solid #252526;
+        border-bottom: 1px solid var(--bg-panel);
     }
     tbody tr:hover {
-        background: #2a2d2e;
+        background: var(--bg-hover);
     }
     tbody tr.error td {
-        color: #f48771;
-    }
-    .mono {
-        font-family: monospace;
+        color: var(--text-err);
     }
     .problems-wrap {
         display: flex;
@@ -330,9 +311,9 @@
         align-items: center;
         gap: 10px;
         padding: 6px 10px;
-        background: #252526;
-        border-bottom: 1px solid #2b2b2b;
-        color: #9cdcfe;
+        background: var(--bg-panel);
+        border-bottom: 1px solid var(--border);
+        color: var(--accent-link);
     }
     .review-loading progress {
         width: 120px;
@@ -343,14 +324,14 @@
         align-items: center;
         gap: 6px;
         padding: 6px 10px;
-        background: #3a1d1d;
-        border-bottom: 1px solid #a1260d;
-        color: #f48771;
+        background: var(--bg-error);
+        border-bottom: 1px solid var(--border-error);
+        color: var(--text-err);
     }
     .review-summary {
         padding: 8px 10px;
         background: #232325;
-        border-bottom: 1px solid #2b2b2b;
+        border-bottom: 1px solid var(--border);
         display: flex;
         flex-direction: column;
         gap: 5px;
@@ -358,17 +339,16 @@
     .summary-text {
         margin: 0;
         color: #e4e4e4;
-        line-height: 1.4;
     }
     .review-meta {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
         font-size: 10px;
-        color: #9cdcfe;
+        color: var(--accent-link);
     }
     .meta-chip {
-        background: #2d2d30;
+        background: var(--bg-surface);
         padding: 1px 6px;
         border-radius: 2px;
     }
@@ -378,30 +358,18 @@
         padding: 0;
     }
     .issue-item {
-        border-bottom: 1px solid #252526;
+        border-bottom: 1px solid var(--bg-panel);
     }
     .issue-card {
         width: 100%;
-        box-sizing: border-box;
         padding: 7px 10px;
         display: flex;
         flex-direction: column;
         gap: 3px;
-        background: transparent;
-        border: none;
-        color: inherit;
         text-align: left;
-        font: inherit;
-    }
-    .issue-card.clickable {
-        cursor: pointer;
     }
     .issue-card.clickable:hover {
-        background: #2a2d2e;
-    }
-    .issue-card.clickable:focus-visible {
-        outline: 2px solid #007acc;
-        outline-offset: -2px;
+        background: var(--bg-hover);
     }
     .issue-head {
         display: flex;
@@ -418,11 +386,11 @@
     }
     .sev-error {
         background: #5a1d1d;
-        color: #f48771;
+        color: var(--text-err);
     }
     .sev-warning {
         background: #4d3b14;
-        color: #e5c07b;
+        color: var(--warn);
     }
     .sev-info {
         background: #173a56;
@@ -433,49 +401,45 @@
         padding: 1px 5px;
         border-radius: 2px;
         background: #333333;
-        color: #cccccc;
     }
     .issue-loc {
-        color: #9cdcfe;
+        color: var(--accent-link);
         font-weight: 500;
     }
     .issue-line {
         margin-left: auto;
-        font-family: monospace;
-        color: #4ec9b0;
+        font-family: var(--font-mono);
+        color: var(--ok);
     }
     .issue-line.muted-line {
-        color: #858585;
+        color: var(--text-muted);
     }
     .issue-msg {
         margin: 0;
         color: #d4d4d4;
-        line-height: 1.4;
     }
     .issue-sug {
         margin: 0;
-        color: #9cdcfe;
-        line-height: 1.35;
+        color: var(--accent-link);
     }
     .sub-heading {
         padding: 5px 10px;
         font-size: 10px;
         font-weight: 700;
-        color: #858585;
-        background: #252526;
-        border-top: 1px solid #2b2b2b;
-        border-bottom: 1px solid #2b2b2b;
+        color: var(--text-muted);
+        background: var(--bg-panel);
+        border-block: 1px solid var(--border);
         text-transform: uppercase;
     }
     .empty-msg {
         margin: 0;
         padding: 10px;
-        color: #858585;
+        color: var(--text-muted);
     }
     .problem-drawer {
         width: 340px;
-        border-left: 1px solid #2b2b2b;
-        background: #252526;
+        border-left: 1px solid var(--border);
+        background: var(--bg-panel);
         display: flex;
         flex-direction: column;
         flex-shrink: 0;
@@ -484,11 +448,11 @@
         padding: 4px 8px;
         font-size: 11px;
         font-weight: 600;
-        color: #f48771;
+        color: var(--text-err);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        border-bottom: 1px solid #2b2b2b;
+        border-bottom: 1px solid var(--border);
     }
     pre {
         margin: 0;

@@ -40,8 +40,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #1e1e1e;
-        color: #cccccc;
+        background: var(--bg-editor);
         padding: 24px;
     }
     .welcome-card {
@@ -57,18 +56,18 @@
         gap: 14px;
     }
     :global(.hero-icon) {
-        color: #007acc;
+        color: var(--accent);
         flex-shrink: 0;
     }
     h1 {
         margin: 0;
         font-size: 22px;
-        color: #ffffff;
+        color: var(--text-bright);
     }
     p {
         margin: 2px 0 0;
         font-size: 13px;
-        color: #858585;
+        color: var(--text-muted);
     }
     .actions {
         display: flex;
@@ -79,22 +78,20 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        background: #252526;
+        background: var(--bg-panel);
         border: 1px solid #333333;
-        color: #cccccc;
         padding: 10px 14px;
         border-radius: 4px;
-        cursor: pointer;
         font-size: 13px;
         text-align: left;
     }
     .action-btn:hover {
-        background: #2a2d2e;
-        border-color: #007acc;
+        background: var(--bg-hover);
+        border-color: var(--accent);
     }
     :global(.shrink-icon) {
         flex-shrink: 0;
-        color: #9cdcfe;
+        color: var(--accent-link);
     }
     code {
         background: #333333;
@@ -108,18 +105,18 @@
         flex-direction: column;
         gap: 6px;
         font-size: 12px;
-        color: #858585;
+        color: var(--text-muted);
     }
     .shortcuts > div {
         display: flex;
         justify-content: space-between;
     }
     kbd {
-        background: #2d2d2d;
-        border: 1px solid #3c3c3c;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
         padding: 1px 6px;
         border-radius: 3px;
         font-size: 11px;
-        color: #cccccc;
+        color: var(--text);
     }
 </style>

@@ -9,6 +9,11 @@ import type {
     Workspace,
 } from "./types";
 
+interface TokenPair {
+    access_token: string;
+    refresh_token: string;
+}
+
 export class ApiClient {
     baseUrl = "http://localhost:8080";
     accessToken = "";
@@ -16,14 +21,17 @@ export class ApiClient {
     workspaceId = "";
     onLog?: (entry: ApiLogEntry) => void;
 
+    setBaseUrl(url: string): string {
+        this.baseUrl = url.replace(/\/+$/, "");
+        return this.baseUrl;
+    }
+
     async loadConfig(): Promise<string> {
         try {
             const res = await fetch("/config.json");
             if (res.ok) {
                 const cfg = (await res.json()) as { api_base_url?: string };
-                if (cfg.api_base_url) {
-                    this.baseUrl = cfg.api_base_url.replace(/\/+$/, "");
-                }
+                if (cfg.api_base_url) this.setBaseUrl(cfg.api_base_url);
             }
         } catch {
             // fallback to default
@@ -85,12 +93,14 @@ export class ApiClient {
         }
 
         if (!res.ok) {
-            const problem = (parsed && typeof parsed === "object" ? parsed : {
-                type: "about:blank",
-                title: res.statusText || "Error",
-                status: res.status,
-                detail: text || `HTTP ${res.status}`,
-            }) as ProblemDetails;
+            const problem = (parsed && typeof parsed === "object"
+                ? parsed
+                : {
+                      type: "about:blank",
+                      title: res.statusText || "Error",
+                      status: res.status,
+                      detail: text || `HTTP ${res.status}`,
+                  }) as ProblemDetails;
             const summary = problem.detail ? `${problem.title}: ${problem.detail}` : problem.title;
             this.emitLog(method, path, res.status, durationMs, correlationId, summary, problem);
             return { ok: false, status: res.status, data: null, problem };
@@ -110,11 +120,9 @@ export class ApiClient {
         problem?: ProblemDetails,
     ): void {
         if (!this.onLog) return;
-        const now = new Date();
-        const timestamp = now.toTimeString().slice(0, 8);
         this.onLog({
             id: crypto.randomUUID(),
-            timestamp,
+            timestamp: new Date().toTimeString().slice(0, 8),
             method,
             path,
             status,
@@ -122,6 +130,24 @@ export class ApiClient {
             correlationId,
             summary,
             problem,
+        });
+    }
+
+    private applyTokens(tokens: TokenPair | null) {
+        if (!tokens) return;
+        this.accessToken = tokens.access_token;
+        this.refreshToken = tokens.refresh_token;
+    }
+
+    private docRequest<T>(
+        method: string,
+        suffix = "",
+        options: { body?: unknown; formData?: FormData } = {},
+    ) {
+        return this.request<T>(method, `/api/v1/documents${suffix}`, {
+            auth: true,
+            workspace: true,
+            ...options,
         });
     }
 
@@ -141,24 +167,18 @@ export class ApiClient {
     }
 
     async login(email: string, password: string) {
-        const res = await this.request<{ access_token: string; refresh_token: string }>("POST", "/api/v1/auth/login", {
+        const res = await this.request<TokenPair>("POST", "/api/v1/auth/login", {
             body: { email, password },
         });
-        if (res.ok && res.data) {
-            this.accessToken = res.data.access_token;
-            this.refreshToken = res.data.refresh_token;
-        }
+        if (res.ok) this.applyTokens(res.data);
         return res;
     }
 
     async refresh() {
-        const res = await this.request<{ access_token: string; refresh_token: string }>("POST", "/api/v1/auth/refresh", {
+        const res = await this.request<TokenPair>("POST", "/api/v1/auth/refresh", {
             body: { refresh_token: this.refreshToken },
         });
-        if (res.ok && res.data) {
-            this.accessToken = res.data.access_token;
-            this.refreshToken = res.data.refresh_token;
-        }
+        if (res.ok) this.applyTokens(res.data);
         return res;
     }
 
@@ -189,41 +209,25 @@ export class ApiClient {
         if (q?.trim()) params.set("q", q.trim());
         if (kind) params.set("kind", kind);
         const qs = params.toString();
-        return this.request<{ items: LegalDocument[] }>(
-            "GET",
-            `/api/v1/documents${qs ? `?${qs}` : ""}`,
-            { auth: true, workspace: true },
-        );
+        return this.docRequest<{ items: LegalDocument[] }>("GET", qs ? `?${qs}` : "");
     }
 
     getDocument(id: string) {
-        return this.request<LegalDocument>("GET", `/api/v1/documents/${encodeURIComponent(id)}`, {
-            auth: true,
-            workspace: true,
-        });
+        return this.docRequest<LegalDocument>("GET", `/${encodeURIComponent(id)}`);
     }
 
     createDocument(title: string, kind: DocumentKind, content: string) {
-        return this.request<LegalDocument>("POST", "/api/v1/documents", {
-            auth: true,
-            workspace: true,
-            body: { title, kind, content },
-        });
+        return this.docRequest<LegalDocument>("POST", "", { body: { title, kind, content } });
     }
 
     updateDocument(id: string, title: string, content: string) {
-        return this.request<LegalDocument>("PUT", `/api/v1/documents/${encodeURIComponent(id)}`, {
-            auth: true,
-            workspace: true,
+        return this.docRequest<LegalDocument>("PUT", `/${encodeURIComponent(id)}`, {
             body: { title, content },
         });
     }
 
     deleteDocument(id: string) {
-        return this.request<void>("DELETE", `/api/v1/documents/${encodeURIComponent(id)}`, {
-            auth: true,
-            workspace: true,
-        });
+        return this.docRequest<void>("DELETE", `/${encodeURIComponent(id)}`);
     }
 
     importDocument(file: File, title: string, kind: DocumentKind) {
@@ -231,21 +235,13 @@ export class ApiClient {
         formData.append("file", file);
         formData.append("title", title);
         formData.append("kind", kind);
-        return this.request<LegalDocument>("POST", "/api/v1/documents/import", {
-            auth: true,
-            workspace: true,
-            formData,
-        });
+        return this.docRequest<LegalDocument>("POST", "/import", { formData });
     }
 
     listVersions(id: string) {
-        return this.request<{ items: DocumentVersion[] }>(
+        return this.docRequest<{ items: DocumentVersion[] }>(
             "GET",
-            `/api/v1/documents/${encodeURIComponent(id)}/versions`,
-            {
-                auth: true,
-                workspace: true,
-            },
+            `/${encodeURIComponent(id)}/versions`,
         );
     }
 
@@ -256,14 +252,10 @@ export class ApiClient {
         if (options.reference_document_id) {
             body.reference_document_id = options.reference_document_id;
         }
-        return this.request<AiReviewResponse>(
+        return this.docRequest<AiReviewResponse>(
             "POST",
-            `/api/v1/documents/${encodeURIComponent(documentId)}/ai-review`,
-            {
-                auth: true,
-                workspace: true,
-                body,
-            },
+            `/${encodeURIComponent(documentId)}/ai-review`,
+            { body },
         );
     }
 }

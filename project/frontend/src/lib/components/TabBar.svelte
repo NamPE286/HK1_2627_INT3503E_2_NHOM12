@@ -20,7 +20,7 @@
                     {/if}
                 </button>
                 <button
-                    class="close-btn"
+                    class="ide-icon-btn close-tab"
                     onclick={() => ide.closeTab(tab.id)}
                     aria-label={`Close ${tab.title}`}
                 >
@@ -30,7 +30,7 @@
         {/each}
     </div>
     {#if ide.activeTab?.dirty}
-        <button class="save-btn" onclick={() => ide.saveActiveTab()} title="Save (Ctrl/Cmd+S)">
+        <button class="ide-btn save-btn" onclick={() => ide.saveActiveTab()} title="Save (Ctrl/Cmd+S)">
             <Save size={13} />
             <span>Save</span>
         </button>
@@ -40,8 +40,8 @@
 <style>
     .tabbar {
         height: 34px;
-        background: #252526;
-        border-bottom: 1px solid #1e1e1e;
+        background: var(--bg-panel);
+        border-bottom: 1px solid var(--bg-editor);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -56,29 +56,26 @@
     .tab {
         display: flex;
         align-items: center;
-        background: #2d2d2d;
-        border-right: 1px solid #252526;
+        background: var(--bg-surface);
+        border-right: 1px solid var(--bg-panel);
         border-top: 1px solid transparent;
         padding-right: 4px;
     }
     .tab.active {
-        background: #1e1e1e;
-        border-top-color: #007acc;
+        background: var(--bg-editor);
+        border-top-color: var(--accent);
     }
     .tab-btn {
-        background: transparent;
-        border: none;
         color: #969696;
         padding: 0 8px 0 10px;
         height: 100%;
         display: flex;
         align-items: center;
         gap: 6px;
-        cursor: pointer;
         font-size: 12px;
     }
     .tab.active .tab-btn {
-        color: #ffffff;
+        color: var(--text-bright);
     }
     .tab-title {
         max-width: 160px;
@@ -87,35 +84,13 @@
         white-space: nowrap;
     }
     .dirty-dot {
-        color: #e5c07b;
+        color: var(--warn);
         font-weight: bold;
     }
-    .close-btn {
-        background: transparent;
-        border: none;
-        color: #858585;
+    .close-tab {
         padding: 2px;
-        border-radius: 3px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-    }
-    .close-btn:hover {
-        color: #ffffff;
-        background: #3e3e42;
     }
     .save-btn {
         margin-right: 8px;
-        background: #0e639c;
-        color: #ffffff;
-        border: none;
-        padding: 4px 10px;
-        font-size: 11px;
-        border-radius: 2px;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        flex-shrink: 0;
     }
 </style>

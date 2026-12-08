@@ -31,8 +31,8 @@
 <style>
     .statusbar {
         height: 22px;
-        background: #007acc;
-        color: #ffffff;
+        background: var(--accent);
+        color: var(--text-bright);
         font-size: 11px;
         display: flex;
         align-items: center;
