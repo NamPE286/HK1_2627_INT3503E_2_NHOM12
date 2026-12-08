@@ -212,3 +212,32 @@ npx --yes newman run project/postman/lexide-backend.postman_collection.json \
   --working-dir project/postman \
   --bail
 ```
+
+---
+
+## 6. Minh chứng kiểm thử toàn bộ 23 Route (macOS Terminal)
+
+Các ảnh chụp màn hình dưới đây được thực thi trực tiếp trên **macOS Terminal (`Terminal.app`)** đối với toàn bộ codebase (Backend Worker, Frontend Worker, OpenAPI 3.1 contract, bộ 60 requests Postman/Newman bao phủ đủ 23/23 route, kiểm tra structured logs, và Backend Worker E2E):
+
+### 1. Typecheck, Unit/Integration Tests, OpenAPI Lint & Frontend Build
+
+- **Backend Typecheck (`tsc --noEmit`):** `0 errors`
+- **Backend Unit & Integration (`bun test`):** **`54 pass / 0 fail`** (`1160 expect()` calls across 10 files)
+- **OpenAPI 3.1 Contract Lint (Redocly CLI):** `openapi.yaml: validated` (`0 errors`)
+- **Frontend Typecheck (`svelte-check` + Worker `tsc`):** `0 errors and 0 warnings`
+- **Frontend Unit & Worker (`bun run test`):** **`23 pass / 0 fail`** (`214 expect()` calls across 4 files)
+- **Frontend Production Build (`vite build` + `@sveltejs/adapter-static`):** `✔ done`
+
+![Minh chứng Typecheck, Unit/Integration Tests và OpenAPI Lint trên macOS Terminal](./evidence/terminal-unit-and-contract-tests.png)
+
+### 2. Bộ Postman/Newman toàn bộ 23 Route, Log Audit & Backend Worker E2E
+
+- **Newman (`./project/scripts/run-local-evidence.sh`):** **`60` requests / `158` assertions / `0` failed** (`120` test-scripts, `61` prerequest-scripts, `average response time: 5ms`)
+- **Structured Log Audit (`audit-newman-logs.mjs`):**
+  - `Problem Details coverage: 23/23 backend errors`
+  - `Bearer challenge coverage: 4/4 backend 401 responses`
+  - `Request log coverage: 59/59 backend requests; 1 frontend requests excluded`
+  - `Application logs contain no credentials from the Newman fixtures`
+- **Backend Worker E2E (`cd project/backend && bun run e2e`):** `Ready {"db":"ok","jwks":"ok"}`, `AI Review: 503 AI_UNAVAILABLE`, `Seeded viewer@lexide.vn: read 200 + write 403 verified` → **`ALL BACKEND WORKER E2E CHECKS PASSED!`**
+
+![Minh chứng Newman 60 requests toàn bộ 23 Route và Backend Worker E2E trên macOS Terminal](./evidence/terminal-all-routes-newman-e2e.png)
