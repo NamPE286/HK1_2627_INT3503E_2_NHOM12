@@ -71,9 +71,10 @@ bun run db:seed      # Nạp dữ liệu mẫu idempotent (chạy lại nhiều 
 ### Cách 1: Một lệnh chạy cả Backend + Frontend (khuyên dùng)
 
 ```bash
-./project/scripts/dev-local.sh          # Migrate + build FE + chạy 2 Workers
+cd project
+npm run dev          # Migrate + build FE + chạy 2 Workers bằng Wrangler
 # Hoặc kèm seed dữ liệu mẫu:
-./project/scripts/dev-local.sh --seed
+npm run dev:seed
 ```
 
 ### Cách 2: Chạy riêng từng Worker trên 2 terminal
@@ -136,9 +137,11 @@ bun run test
 
 ## 8. Khắc phục sự cố & Reset Local DB
 
-- **Reset sạch DB/KV cục bộ và seed lại:**
+- **Reset sạch DB/KV cục bộ (và tùy chọn seed lại):**
   ```bash
-  cd project/backend && bun run db:reset
+  cd project
+  npm run clear        # Xóa .wrangler/state và chạy lại migrations (DB trống)
+  npm run clear:seed   # Xóa .wrangler/state, chạy migrations và seed dữ liệu mẫu
   ```
 - **Xung đột cổng `8080` hoặc `8788`:**
   Kiểm tra tiến trình đang giữ cổng bằng `lsof -i :8080 -i :8788`, hoặc đổi cổng qua `BACKEND_PORT=8081 FRONTEND_PORT=8789 ./project/scripts/dev-local.sh`.

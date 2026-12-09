@@ -1,0 +1,10 @@
+{
+    "name": "lexide-project",
+    "private": true,
+    "scripts": {
+        "dev": "./scripts/dev-local.sh",
+        "dev:seed": "./scripts/dev-local.sh --seed",
+        "clear": "./scripts/clear-local.sh",
+        "clear:seed": "./scripts/clear-local.sh --seed"
+    }
+}

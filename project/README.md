@@ -37,6 +37,15 @@ Hệ thống chạy hoàn toàn trên **Cloudflare Workers / Wrangler** với **
 
 ## Chạy cục bộ (Wrangler)
 
+### Cách nhanh nhất: chạy cả Backend + Frontend từ `project/`
+```bash
+cd project
+npm run dev          # Migrate + build FE + chạy 2 Workers bằng Wrangler
+npm run dev:seed     # Tương tự, kèm seed dữ liệu mẫu
+npm run clear        # Reset sạch local D1/KV và chạy lại migrations
+npm run clear:seed   # Reset sạch local D1/KV và seed lại dữ liệu mẫu
+```
+
 ### 1. Backend Worker (`http://localhost:8080`)
 ```bash
 cd project/backend

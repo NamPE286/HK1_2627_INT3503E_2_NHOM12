@@ -21,7 +21,7 @@ done
 
 if [[ ! -d "$BACKEND_DIR/node_modules" || ! -d "$FRONTEND_DIR/node_modules" ]]; then
     echo "Missing dependencies. Install first:" >&2
-    echo "  (cd project/backend && bun install) && (cd project/frontend && bun install)" >&2
+    echo "  (cd project/backend && npm install) && (cd project/frontend && npm install)" >&2
     exit 1
 fi
 
@@ -34,10 +34,13 @@ else
 fi
 
 echo "Building frontend SPA..."
-(cd "$FRONTEND_DIR" && bun run build)
+(cd "$FRONTEND_DIR" && npm run build)
 
 BE_ARGS=(
+    --local
     --port "$BACKEND_PORT"
+    --inspector-port "${BACKEND_INSPECTOR_PORT:-0}"
+    --show-interactive-dev-session=false
     --persist-to "$STATE_DIR"
     --config "$BACKEND_DIR/wrangler.jsonc"
 )
@@ -46,7 +49,10 @@ if [[ ! -f "$BACKEND_DIR/.dev.vars" ]]; then
 fi
 
 FE_ARGS=(
+    --local
     --port "$FRONTEND_PORT"
+    --inspector-port "${FRONTEND_INSPECTOR_PORT:-0}"
+    --show-interactive-dev-session=false
     --config "$FRONTEND_DIR/wrangler.jsonc"
 )
 if [[ ! -f "$FRONTEND_DIR/.dev.vars" ]]; then
@@ -83,9 +89,15 @@ echo "Starting lexide-frontend Worker on http://localhost:${FRONTEND_PORT} ..."
 (cd "$FRONTEND_DIR" && exec ./node_modules/.bin/wrangler dev "${FE_ARGS[@]}") &
 FE_PID=$!
 
+READY=false
 for _ in $(seq 1 45); do
+    if ! kill -0 "$BE_PID" 2>/dev/null || ! kill -0 "$FE_PID" 2>/dev/null; then
+        echo "A local Wrangler Worker exited unexpectedly." >&2
+        exit 1
+    fi
     if curl -sf "http://127.0.0.1:${BACKEND_PORT}/ready" >/dev/null 2>&1 \
         && curl -sf "http://127.0.0.1:${FRONTEND_PORT}/config.json" >/dev/null 2>&1; then
+        READY=true
         echo ""
         echo "LexIDE local Wrangler stack is ready:"
         echo "  Frontend : http://localhost:${FRONTEND_PORT}"
@@ -98,4 +110,13 @@ for _ in $(seq 1 45); do
     sleep 1
 done
 
-wait "$BE_PID" "$FE_PID"
+if [[ "$READY" != "true" ]]; then
+    echo "Timed out waiting for local Wrangler Workers on ports ${BACKEND_PORT} and ${FRONTEND_PORT}." >&2
+    exit 1
+fi
+
+while kill -0 "$BE_PID" 2>/dev/null && kill -0 "$FE_PID" 2>/dev/null; do
+    sleep 1
+done
+echo "A local Wrangler Worker stopped unexpectedly." >&2
+exit 1
