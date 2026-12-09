@@ -1,0 +1,28 @@
+type: "http_request"
+model: "http_request"
+id: "rq_ae4c285caa"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_b2f98d70f8"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"title\": \"Read-only test ${[run_id]}\",\n  \"kind\": \"DRAFT\",\n  \"content\": \"Test document content\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[viewer_access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /api/v1/documents (Viewer Write 403)"
+sortPriority: 50000
+url: "${[base_url]}/api/v1/documents"
+urlParameters: []

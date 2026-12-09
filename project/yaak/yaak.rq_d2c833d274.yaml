@@ -1,0 +1,21 @@
+type: "http_request"
+model: "http_request"
+id: "rq_d2c833d274"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_b2f98d70f8"
+authentication: {}
+authenticationType: null
+body: {}
+bodyType: null
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+method: "GET"
+name: "GET /api/v1/documents (Missing X-Workspace-Id 400)"
+sortPriority: 43000
+url: "${[base_url]}/api/v1/documents"
+urlParameters: []

@@ -1,0 +1,22 @@
+type: "http_request"
+model: "http_request"
+id: "rq_c82af55279"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_21733467b5"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"email\": \"${[email]}\",\n  \"password\": \"WrongPassword!\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /api/v1/auth/login (Invalid Password 401)"
+sortPriority: 12000
+url: "${[base_url]}/api/v1/auth/login"
+urlParameters: []

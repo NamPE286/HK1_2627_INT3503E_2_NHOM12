@@ -1,0 +1,38 @@
+type: "http_request"
+model: "http_request"
+id: "rq_7cd93f26b0"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_f2b8f12310"
+authentication: {}
+authenticationType: null
+body: 
+  form: 
+    - enabled: true
+      contentType: null
+      name: "file"
+      file: "../postman/sample-import.txt"
+    - enabled: true
+      name: "title"
+      value: "Imported TXT ${[run_id]}"
+    - enabled: true
+      name: "kind"
+      value: "DRAFT"
+bodyType: "multipart/form-data"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "multipart/form-data"
+method: "POST"
+name: "POST /api/v1/documents/import (.txt Multipart)"
+sortPriority: 30000
+url: "${[base_url]}/api/v1/documents/import"
+urlParameters: []

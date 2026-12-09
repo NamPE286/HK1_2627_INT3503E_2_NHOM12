@@ -1,0 +1,28 @@
+type: "http_request"
+model: "http_request"
+id: "rq_e5b1949b41"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_f2b8f12310"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"instruction\": \"Kiểm tra tính rõ ràng và mâu thuẫn mức phạt.\",\n  \"reference_document_id\": \"${[corpus_doc_id]}\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /api/v1/documents/:id/ai-review (200 or 503 if AI unconfigured)"
+sortPriority: 40000
+url: "${[base_url]}/api/v1/documents/${[draft_doc_id]}/ai-review"
+urlParameters: []

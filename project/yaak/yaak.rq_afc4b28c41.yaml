@@ -1,0 +1,21 @@
+type: "http_request"
+model: "http_request"
+id: "rq_afc4b28c41"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_b4831b82ae"
+authentication: {}
+authenticationType: null
+body: {}
+bodyType: null
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+method: "GET"
+name: "GET /api/v1/workspaces/:workspace_id (After Delete 403)"
+sortPriority: 64000
+url: "${[base_url]}/api/v1/workspaces/${[workspace_id]}"
+urlParameters: []

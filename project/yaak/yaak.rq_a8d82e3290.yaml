@@ -1,0 +1,24 @@
+type: "http_request"
+model: "http_request"
+id: "rq_a8d82e3290"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_f2b8f12310"
+authentication: {}
+authenticationType: null
+body: {}
+bodyType: null
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+method: "GET"
+name: "GET /api/v1/documents/:id/outline (Latest v2)"
+sortPriority: 35000
+url: "${[base_url]}/api/v1/documents/${[draft_doc_id]}/outline"
+urlParameters: []

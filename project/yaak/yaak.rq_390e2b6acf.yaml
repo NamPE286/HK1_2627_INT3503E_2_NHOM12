@@ -1,0 +1,22 @@
+type: "http_request"
+model: "http_request"
+id: "rq_390e2b6acf"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_21733467b5"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"email\": \"${[email]}\",\n  \"password\": \"${[password]}\",\n  \"full_name\": \"Duplicate\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /api/v1/auth/register (Duplicate Email 409)"
+sortPriority: 10000
+url: "${[base_url]}/api/v1/auth/register"
+urlParameters: []

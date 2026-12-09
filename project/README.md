@@ -111,6 +111,16 @@ npx --yes newman run project/postman/lexide-backend.postman_collection.json \
     --bail
 ```
 
+### Yaak Workspace (Directory Sync)
+
+- Thư mục [`yaak/`](./yaak/) chứa workspace Yaak chuẩn Directory Sync (1 workspace, 3 environments, 6 folders, 60 requests), tương thích 1-1 với [`postman/`](./postman/).
+- Trong Yaak, chọn **Create Workspace → Directory Sync** và trỏ vào `project/yaak/` một lần duy nhất — mọi thay đổi sau `git pull` sẽ tự đồng bộ mà không cần re-import.
+- Khi cập nhật Postman collection hoặc environment, chạy lại lệnh sau để đồng bộ sang `project/yaak/`:
+  ```bash
+  cd project && npm run yaak:sync
+  ```
+- Lưu ý: các script test JS tự động (`pm.test(...)`) chỉ chạy qua Postman/Newman; Yaak dùng cho gọi API tương tác.
+
 ---
 
 ## CI/CD (GitHub Actions)

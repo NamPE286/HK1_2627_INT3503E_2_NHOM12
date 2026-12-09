@@ -1,0 +1,24 @@
+type: "http_request"
+model: "http_request"
+id: "rq_b0f5f06d41"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_b2f98d70f8"
+authentication: {}
+authenticationType: null
+body: {}
+bodyType: null
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[viewer_access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+method: "GET"
+name: "GET /api/v1/documents/:id (Viewer Read 200)"
+sortPriority: 49000
+url: "${[base_url]}/api/v1/documents/${[draft_doc_id]}"
+urlParameters: []

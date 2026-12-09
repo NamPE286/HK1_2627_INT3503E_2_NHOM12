@@ -1,0 +1,64 @@
+type: "environment"
+model: "environment"
+id: "ev_lexidebase"
+workspaceId: "wk_lexide0001"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+name: "Global Variables"
+public: true
+parentModel: "workspace"
+parentId: null
+variables: 
+  - enabled: true
+    name: "base_url"
+    value: "https://lexide-backend.nampe.workers.dev"
+  - enabled: true
+    name: "frontend_url"
+    value: "https://lexide-frontend.nampe.workers.dev"
+  - enabled: true
+    name: "run_id"
+    value: ""
+  - enabled: true
+    name: "email"
+    value: ""
+  - enabled: true
+    name: "member_email"
+    value: ""
+  - enabled: true
+    name: "password"
+    value: "Password123!"
+  - enabled: true
+    name: "reg_idem_key"
+    value: ""
+  - enabled: true
+    name: "doc_idem_key"
+    value: ""
+  - enabled: true
+    name: "user_id"
+    value: ""
+  - enabled: true
+    name: "member_user_id"
+    value: ""
+  - enabled: true
+    name: "access_token"
+    value: ""
+  - enabled: true
+    name: "refresh_token"
+    value: ""
+  - enabled: true
+    name: "old_refresh_token"
+    value: ""
+  - enabled: true
+    name: "workspace_id"
+    value: ""
+  - enabled: true
+    name: "corpus_doc_id"
+    value: ""
+  - enabled: true
+    name: "draft_doc_id"
+    value: ""
+  - enabled: true
+    name: "imported_doc_id"
+    value: ""
+color: null
+sortPriority: 0

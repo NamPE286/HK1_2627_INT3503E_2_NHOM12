@@ -1,0 +1,13 @@
+type: "folder"
+model: "folder"
+id: "fl_b4831b82ae"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: null
+authentication: {}
+authenticationType: null
+description: ""
+headers: []
+name: "06. Cleanup"
+sortPriority: 58000

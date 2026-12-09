@@ -1,0 +1,28 @@
+type: "http_request"
+model: "http_request"
+id: "rq_c58619ee3e"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_b2f98d70f8"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"reference_document_id\": \"${[draft_doc_id]}\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /api/v1/documents/:id/ai-review (Self-Reference 422)"
+sortPriority: 52000
+url: "${[base_url]}/api/v1/documents/${[draft_doc_id]}/ai-review"
+urlParameters: []

@@ -1,0 +1,25 @@
+type: "http_request"
+model: "http_request"
+id: "rq_39d9c0b0dc"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_bbfd064dc1"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"email\": \"nobody-${[run_id]}@lexide.vn\",\n  \"role\": \"VIEWER\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /api/v1/workspaces/:workspaceId/members (Unknown User 404)"
+sortPriority: 24000
+url: "${[base_url]}/api/v1/workspaces/${[workspace_id]}/members"
+urlParameters: []

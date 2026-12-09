@@ -1,0 +1,24 @@
+type: "http_request"
+model: "http_request"
+id: "rq_651fb55d7c"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_b2f98d70f8"
+authentication: {}
+authenticationType: null
+body: {}
+bodyType: null
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "not-a-uuid"
+method: "GET"
+name: "GET /api/v1/documents (Invalid UUID Workspace 400)"
+sortPriority: 44000
+url: "${[base_url]}/api/v1/documents"
+urlParameters: []

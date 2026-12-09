@@ -1,0 +1,31 @@
+type: "http_request"
+model: "http_request"
+id: "rq_01187a86ef"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_f2b8f12310"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"title\": \"Luật Giao thông nền ${[run_id]}\",\n  \"kind\": \"CORPUS\",\n  \"doc_number\": \"36/2024/QH15\",\n  \"content\": \"Điều 1. Phạm vi điều chỉnh\\\\n1. Quy định về trật tự, an toàn giao thông đường bộ.\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+  - enabled: true
+    name: "Idempotency-Key"
+    value: "${[doc_idem_key]}"
+method: "POST"
+name: "POST /api/v1/documents (Idempotency Replay)"
+sortPriority: 27000
+url: "${[base_url]}/api/v1/documents"
+urlParameters: []

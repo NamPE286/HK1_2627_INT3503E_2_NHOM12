@@ -1,0 +1,16 @@
+type: "workspace"
+model: "workspace"
+id: "wk_lexide0001"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+authentication: {}
+authenticationType: null
+description: "End-to-end Postman Collection covering all 23 backend endpoints, frontend /config.json, idempotency, refresh token rotation + reuse detection, workspace RBAC, versioned legal documents, .txt import, Vietnamese outline parsing, stateless AI legal review, RFC 9457 negative probes, and cleanup."
+headers: []
+name: "LexIDE Backend & Frontend API (2-Worker MVC)"
+encryptionKeyChallenge: null
+settingValidateCertificates: true
+settingFollowRedirects: true
+settingRequestTimeout: 0
+settingSendCookies: true
+settingStoreCookies: true

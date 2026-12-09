@@ -1,0 +1,21 @@
+type: "http_request"
+model: "http_request"
+id: "rq_fa6f4069f2"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_bbfd064dc1"
+authentication: {}
+authenticationType: null
+body: {}
+bodyType: null
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+method: "GET"
+name: "GET /api/v1/workspaces"
+sortPriority: 21000
+url: "${[base_url]}/api/v1/workspaces?limit=20"
+urlParameters: []

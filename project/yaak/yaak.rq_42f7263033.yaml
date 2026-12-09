@@ -1,0 +1,28 @@
+type: "http_request"
+model: "http_request"
+id: "rq_42f7263033"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_f2b8f12310"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"title\": \"Dự thảo Nghị định v2\",\n  \"content\": \"Điều 1. Xử phạt mới\\\\n1. Phạt tiền từ 2.000.000 đồng.\",\n  \"change_note\": \"Cập nhật mức phạt\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "PUT"
+name: "PUT /api/v1/documents/:id (Update to v2)"
+sortPriority: 33000
+url: "${[base_url]}/api/v1/documents/${[draft_doc_id]}"
+urlParameters: []

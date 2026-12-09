@@ -1,0 +1,28 @@
+type: "http_request"
+model: "http_request"
+id: "rq_bcc9fb482e"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_b2f98d70f8"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"title\": \"Strict Probe\",\n  \"kind\": \"DRAFT\",\n  \"content\": \"Điều 1. Test\",\n  \"unknown_extra_field\": true\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /api/v1/documents (Strict Schema Unknown Field 400)"
+sortPriority: 54000
+url: "${[base_url]}/api/v1/documents"
+urlParameters: []

@@ -1,0 +1,13 @@
+type: "folder"
+model: "folder"
+id: "fl_f2b8f12310"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: null
+authentication: {}
+authenticationType: null
+description: ""
+headers: []
+name: "04. Documents (Library)"
+sortPriority: 25000
