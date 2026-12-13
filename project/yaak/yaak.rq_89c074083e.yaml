@@ -1,0 +1,22 @@
+type: "http_request"
+model: "http_request"
+id: "rq_89c074083e"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_e982ba1c64"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"refresh_token\": \"${[refresh_token]}\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /api/v1/auth/logout"
+sortPriority: 28000
+url: "${[base_url]}/api/v1/auth/logout"
+urlParameters: []

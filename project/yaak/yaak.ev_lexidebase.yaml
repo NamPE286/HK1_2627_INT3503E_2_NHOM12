@@ -20,10 +20,7 @@ variables:
     value: ""
   - enabled: true
     name: "email"
-    value: ""
-  - enabled: true
-    name: "member_email"
-    value: ""
+    value: "demo-api@lexide.vn"
   - enabled: true
     name: "password"
     value: "Password123!"
@@ -37,22 +34,13 @@ variables:
     name: "user_id"
     value: ""
   - enabled: true
-    name: "member_user_id"
-    value: ""
-  - enabled: true
     name: "access_token"
     value: ""
   - enabled: true
     name: "refresh_token"
     value: ""
   - enabled: true
-    name: "old_refresh_token"
-    value: ""
-  - enabled: true
     name: "workspace_id"
-    value: ""
-  - enabled: true
-    name: "corpus_doc_id"
     value: ""
   - enabled: true
     name: "draft_doc_id"

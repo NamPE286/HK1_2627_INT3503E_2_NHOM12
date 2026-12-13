@@ -16,6 +16,6 @@ headers:
     value: "Bearer ${[access_token]}"
 method: "GET"
 name: "GET /api/v1/workspaces/:workspaceId"
-sortPriority: 22000
+sortPriority: 14000
 url: "${[base_url]}/api/v1/workspaces/${[workspace_id]}"
 urlParameters: []

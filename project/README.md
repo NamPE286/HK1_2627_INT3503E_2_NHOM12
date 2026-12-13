@@ -99,7 +99,7 @@ bun run dev:worker
 
 ## Postman Collection & Newman
 
-- Collection: [`postman/lexide-backend.postman_collection.json`](./postman/lexide-backend.postman_collection.json) (6 folders, 60 requests)
+- Collection: [`postman/lexide-backend.postman_collection.json`](./postman/lexide-backend.postman_collection.json) (5 folders, 24 requests — 1 request cho mỗi API route + method)
 - Production Environment: [`postman/lexide-prod.postman_environment.json`](./postman/lexide-prod.postman_environment.json)
 - Local Environment: [`postman/lexide-local.postman_environment.json`](./postman/lexide-local.postman_environment.json)
 
@@ -113,7 +113,7 @@ npx --yes newman run project/postman/lexide-backend.postman_collection.json \
 
 ### Yaak Workspace (Directory Sync)
 
-- Thư mục [`yaak/`](./yaak/) chứa workspace Yaak chuẩn Directory Sync (1 workspace, 3 environments, 6 folders, 60 requests), tương thích 1-1 với [`postman/`](./postman/).
+- Thư mục [`yaak/`](./yaak/) chứa workspace Yaak chuẩn Directory Sync (1 workspace, 3 environments, 5 folders, 24 requests), tương thích 1-1 với [`postman/`](./postman/).
 - Trong Yaak, chọn **Create Workspace → Directory Sync** và trỏ vào `project/yaak/` một lần duy nhất — mọi thay đổi sau `git pull` sẽ tự đồng bộ mà không cần re-import.
 - Khi cập nhật Postman collection hoặc environment, chạy lại lệnh sau để đồng bộ sang `project/yaak/`:
   ```bash

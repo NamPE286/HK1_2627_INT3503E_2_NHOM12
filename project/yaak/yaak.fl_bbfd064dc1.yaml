@@ -10,4 +10,4 @@ authenticationType: null
 description: ""
 headers: []
 name: "03. Workspaces"
-sortPriority: 19000
+sortPriority: 11000

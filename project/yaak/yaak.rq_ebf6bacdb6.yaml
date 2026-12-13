@@ -8,7 +8,7 @@ folderId: "fl_bbfd064dc1"
 authentication: {}
 authenticationType: null
 body: 
-  text: "{\n  \"email\": \"${[member_email]}\",\n  \"role\": \"EDITOR\"\n}"
+  text: "{\n  \"email\": \"${[email]}\",\n  \"role\": \"OWNER\"\n}"
 bodyType: "application/json"
 description: ""
 headers: 
@@ -20,6 +20,6 @@ headers:
     value: "application/json"
 method: "POST"
 name: "POST /api/v1/workspaces/:workspaceId/members"
-sortPriority: 23000
+sortPriority: 15000
 url: "${[base_url]}/api/v1/workspaces/${[workspace_id]}/members"
 urlParameters: []

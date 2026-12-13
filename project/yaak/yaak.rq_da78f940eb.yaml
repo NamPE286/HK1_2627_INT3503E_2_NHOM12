@@ -1,0 +1,31 @@
+type: "http_request"
+model: "http_request"
+id: "rq_da78f940eb"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_26efa3cd4d"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"title\": \"Dự thảo Nghị định ${[run_id]}\",\n  \"kind\": \"DRAFT\",\n  \"content\": \"Chương I. QUY ĐỊNH CHUNG\\nĐiều 1. Xử phạt\\n1. Phạt tiền từ 1.000.000 đồng.\\na) Áp dụng cho cá nhân.\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+  - enabled: true
+    name: "Idempotency-Key"
+    value: "${[doc_idem_key]}"
+method: "POST"
+name: "POST /api/v1/documents"
+sortPriority: 17000
+url: "${[base_url]}/api/v1/documents"
+urlParameters: []

@@ -1,0 +1,38 @@
+type: "http_request"
+model: "http_request"
+id: "rq_9e54fe4dbf"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_26efa3cd4d"
+authentication: {}
+authenticationType: null
+body: 
+  form: 
+    - enabled: true
+      contentType: null
+      name: "file"
+      file: "../postman/sample-import.txt"
+    - enabled: true
+      name: "title"
+      value: "Imported CORPUS ${[run_id]}"
+    - enabled: true
+      name: "kind"
+      value: "CORPUS"
+bodyType: "multipart/form-data"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "multipart/form-data"
+method: "POST"
+name: "POST /api/v1/documents/import"
+sortPriority: 18000
+url: "${[base_url]}/api/v1/documents/import"
+urlParameters: []
