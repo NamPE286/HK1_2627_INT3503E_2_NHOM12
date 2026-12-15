@@ -178,7 +178,11 @@ async function main() {
     const elapsed = (performance.now() - started) / 1000;
 
     const lat = samples.map((s) => s.ms).sort((a, b) => a - b);
-    const errors = samples.filter((s) => s.status === 0 || s.status >= 500 || (SCENARIO !== "burst" && s.status >= 400)).length;
+    // Errors = network failures, 5xx, and unexpected 4xx. 409 EDIT_CONFLICT (two VUs editing the same
+    // document) and 429 in the burst scenario are the API working as designed and are reported separately.
+    const expected4xx = (st: number) => st === 409 || (SCENARIO === "burst" && st === 429);
+    const errors = samples.filter((s) => s.status === 0 || s.status >= 500 || (s.status >= 400 && !expected4xx(s.status))).length;
+    const conflicts = samples.filter((s) => s.status === 409).length;
     const byStatus: Record<string, number> = {};
     for (const s of samples) byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
     const byOp: Record<string, number[]> = {};
@@ -188,7 +192,8 @@ async function main() {
         label: LABEL, scenario: SCENARIO, vus: VUS, duration_s: DURATION_S, seed_docs: ctx.docIds.length, doc_kb: DOC_KB,
         requests: samples.length, rps: +(samples.length / elapsed).toFixed(1),
         p50_ms: +pct(lat, 50).toFixed(1), p95_ms: +pct(lat, 95).toFixed(1), p99_ms: +pct(lat, 99).toFixed(1), max_ms: +lat.at(-1)!.toFixed(1),
-        error_rate_pct: +((errors / samples.length) * 100).toFixed(2), status: byStatus,
+        error_rate_pct: +((errors / samples.length) * 100).toFixed(2),
+        conflict_409_pct: +((conflicts / samples.length) * 100).toFixed(2), status: byStatus,
         per_op: Object.fromEntries(Object.entries(byOp).map(([k, v]) => {
             v.sort((a, b) => a - b);
             return [k, { n: v.length, p50: +pct(v, 50).toFixed(1), p95: +pct(v, 95).toFixed(1) }];
@@ -197,7 +202,7 @@ async function main() {
 
     const pad = (s: string | number, w: number) => String(s).padStart(w);
     console.log(`\n▶ ${LABEL || SCENARIO}  scenario=${SCENARIO}  VUs=${VUS}  duration=${DURATION_S}s  base=${BASE}`);
-    console.log(`  requests=${result.requests}  throughput=${result.rps} req/s  error_rate=${result.error_rate_pct}%  status=${JSON.stringify(byStatus)}`);
+    console.log(`  requests=${result.requests}  throughput=${result.rps} req/s  error_rate=${result.error_rate_pct}%  409_conflicts=${result.conflict_409_pct}%  status=${JSON.stringify(byStatus)}`);
     console.log(`  latency  p50=${result.p50_ms}ms  p95=${result.p95_ms}ms  p99=${result.p99_ms}ms  max=${result.max_ms}ms`);
     for (const [k, v] of Object.entries(result.per_op)) {
         console.log(`    ${k.padEnd(30)} n=${pad(v.n, 6)}  p50=${pad(v.p50, 7)}ms  p95=${pad(v.p95, 7)}ms`);
