@@ -102,7 +102,7 @@ POST /api/v1/documents/{id}/ai-review
 - **Rate limit:** 300 request mỗi 60 giây cho mỗi IP trên `/api/*`. Khi bị chặn sẽ nhận `429` kèm `Retry-After`; client chờ đúng số giây đó rồi mới gọi lại.
 - **Phân trang:** dùng keyset cursor. Truyền `pagination.next_cursor` vào `?cursor=` cho tới khi `has_more=false`. Không tự tạo hay sửa cursor.
 - **Tolerant reader:** bỏ qua các field không biết, vì v1 có thể thêm field mới mà không báo trước (xem [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md)).
-- **Giới hạn kích thước:** file import tối đa 5 MB (`413`), chỉ nhận `.txt`/`.docx` (`415`); nội dung gửi AI review tối đa 30 000 ký tự (`422`).
+- **Giới hạn kích thước:** file import tối đa 5 MB (`413`), phải gửi dạng `multipart/form-data` (`415`), chỉ nhận `.txt`/`.docx` (`400 invalid-document-file`); nội dung gửi AI review tối đa 30 000 ký tự (`422`).
 
 ## 6. Hướng phát triển & mô hình cung cấp dịch vụ
 

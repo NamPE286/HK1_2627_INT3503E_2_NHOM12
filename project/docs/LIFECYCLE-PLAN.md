@@ -45,7 +45,7 @@ Các thay đổi của tuần 15 được phân loại như sau:
 |---|---|---|
 | Metadata | `GET /api/v1/documents/{id}` trả metadata, `content` và `outline` | `GET /api/v2/documents/{id}` chỉ trả metadata và `outline` |
 | Nội dung | Nằm trong JSON ở trên | `GET /api/v2/documents/{id}/content` → `text/plain` có `ETag`; client gửi `If-None-Match` và nhận `304` nếu không đổi |
-| Ghi | `PUT` body `{content, version}` | Giữ nguyên |
+| Ghi | `PUT /api/v1/documents/{id}` | Giữ nguyên (`PUT /api/v2/documents/{id}`) |
 
 **Ảnh hưởng tới consumer:** Web IDE đọc trực tiếp `doc.content` (`frontend/src/lib/stores/ide.svelte.ts:231`). Nếu gọi v2 mà vẫn đọc `doc.content` thì sẽ nhận `undefined` và editor hiển thị trống. Đây là breaking change, đúng như `contract-diff.ts --demo-v2` đã phát hiện.
 
