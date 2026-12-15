@@ -14,7 +14,9 @@ export const rateLimit = createMiddleware<AppEnv>(async (c, next) => {
         return;
     }
 
-    const key = c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? "local";
+    // Only trust cf-connecting-ip (set by Cloudflare's edge, cannot be forged by the client).
+    // X-Forwarded-For is client-controlled, so using it would let a caller rotate keys and bypass the limit.
+    const key = c.req.header("cf-connecting-ip") ?? "local";
     const { success } = await limiter.limit({ key });
     if (!success) {
         return problemResponse(
