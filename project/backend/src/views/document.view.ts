@@ -1,9 +1,9 @@
 import type { Context } from "hono";
-import type { DocumentRow } from "../models/document.model";
+import type { DocumentRow, DocumentSummaryRow } from "../models/document.model";
 import type { AppEnv, OutlineNode, PaginationMeta } from "../types";
 import { renderJson, renderList } from "./common.view";
 
-export function formatDocument(row: DocumentRow, includeContent: boolean) {
+export function formatDocumentSummary(row: DocumentSummaryRow) {
     const base = {
         id: row.id,
         workspace_id: row.workspace_id,
@@ -20,11 +20,12 @@ export function formatDocument(row: DocumentRow, includeContent: boolean) {
         created_at: row.created_at,
         updated_at: row.updated_at,
     };
-    if (!includeContent) {
-        return base;
-    }
+    return base;
+}
+
+export function formatDocument(row: DocumentRow) {
     return {
-        ...base,
+        ...formatDocumentSummary(row),
         content: row.content,
         outline: JSON.parse(row.outline_json) as OutlineNode[],
     };
@@ -36,13 +37,13 @@ export function renderDocument(
     status: 200 | 201,
     location?: string,
 ): Response {
-    return renderJson(c, formatDocument(row, true), status, location);
+    return renderJson(c, formatDocument(row), status, location);
 }
 
-export function renderDocumentList(c: Context<AppEnv>, rows: DocumentRow[], pagination: PaginationMeta): Response {
+export function renderDocumentList(c: Context<AppEnv>, rows: DocumentSummaryRow[], pagination: PaginationMeta): Response {
     return renderList(
         c,
-        rows.map((r) => formatDocument(r, false)),
+        rows.map(formatDocumentSummary),
         pagination,
     );
 }

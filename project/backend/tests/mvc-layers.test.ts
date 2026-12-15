@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { createDocumentWithVersion, findDocumentById, type DocumentRow } from "../src/models/document.model";
+import { createDocumentWithVersion, findDocumentById, listDocuments, type DocumentRow } from "../src/models/document.model";
 import { createUser, findUserByEmail, findUserById } from "../src/models/user.model";
 import { createWorkspaceWithOwner, findMembership } from "../src/models/workspace.model";
 import { formatUserProfile } from "../src/views/auth.view";
-import { formatDocument } from "../src/views/document.view";
+import { formatDocument, formatDocumentSummary } from "../src/views/document.view";
 import { createTestD1 } from "./helpers/cf-mocks";
 
 const srcRoot = join(import.meta.dir, "../src");
@@ -159,12 +159,18 @@ describe("MVC Model & View unit tests", () => {
         const found = await findDocumentById(db, "ws-1", "doc-1");
         expect(found).not.toBeNull();
 
-        const summary = formatDocument(found!, false);
+        const summary = formatDocumentSummary(found!);
         expect("content" in summary).toBe(false);
         expect("outline" in summary).toBe(false);
 
-        const detail = formatDocument(found!, true) as { content: string; outline: Array<{ kind: string }> };
+        const detail = formatDocument(found!) as { content: string; outline: Array<{ kind: string }> };
         expect(detail.content).toBe("Điều 1. Quy định");
         expect(detail.outline[0]?.kind).toBe("ARTICLE");
+
+        // Perf regression guard: the list query must not load the heavy content/outline columns.
+        const listed = await listDocuments(db, "ws-1", { limit: 10 });
+        expect(listed.rows).toHaveLength(1);
+        expect("content" in listed.rows[0]!).toBe(false);
+        expect("outline_json" in listed.rows[0]!).toBe(false);
     });
 });

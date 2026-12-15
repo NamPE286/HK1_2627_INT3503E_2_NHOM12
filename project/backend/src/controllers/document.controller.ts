@@ -77,7 +77,7 @@ export const DocumentController = {
         }
 
         const row = await buildNewDocumentRow(workspaceId, body);
-        const formatted = formatDocument(row, true);
+        const formatted = formatDocument(row);
         await createDocumentWithVersion(
             c.env.DB,
             row,

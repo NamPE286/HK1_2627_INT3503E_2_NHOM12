@@ -22,6 +22,11 @@ export interface DocumentRow {
     updated_at: string;
 }
 
+/** Columns needed for list views: everything except the heavy `content` / `outline_json` blobs. */
+export type DocumentSummaryRow = Omit<DocumentRow, "content" | "outline_json">;
+const SUMMARY_COLUMNS = `id, workspace_id, title, kind, doc_number, doc_type, issuing_body, version,
+    content_hash, article_count, clause_count, point_count, deleted_at, created_at, updated_at`;
+
 export interface DocumentVersionRow {
     document_id: string;
     version: number;
@@ -77,7 +82,7 @@ export async function listDocuments(
     db: D1Database,
     workspaceId: string,
     opts: { kind?: DocumentKind; q?: string; cursor?: KeysetCursor | string; limit: number },
-): Promise<{ rows: DocumentRow[]; nextCursor: string | null; hasMore: boolean }> {
+): Promise<{ rows: DocumentSummaryRow[]; nextCursor: string | null; hasMore: boolean }> {
     const where = ["workspace_id = ?", "deleted_at IS NULL"];
     const params: unknown[] = [workspaceId];
     if (opts.kind) {
@@ -98,11 +103,13 @@ export async function listDocuments(
 
     const { results } = await db
         .prepare(
-            `SELECT * FROM documents WHERE ${where.join(" AND ")}
+            // Perf (week 15): never SELECT * here — content/outline_json can be hundreds of KB per row and
+            // the list response does not return them. See docs/PERFORMANCE-REPORT.md.
+            `SELECT ${SUMMARY_COLUMNS} FROM documents WHERE ${where.join(" AND ")}
              ORDER BY updated_at DESC, id DESC LIMIT ?`,
         )
         .bind(...params)
-        .all<DocumentRow>();
+        .all<DocumentSummaryRow>();
 
     return paginateKeysetRows(results, opts.limit, (row) => row.updated_at);
 }
