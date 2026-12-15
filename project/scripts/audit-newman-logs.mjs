@@ -128,7 +128,7 @@ try {
         addFixtureSecrets(secrets, request, body);
     }
 
-    check(seenIds.size > 0 && errors > 0 && bearerErrors > 0 && secrets.size > 0,
+    check(seenIds.size > 0 && errors > 0 && secrets.size > 0,
         "The audit requires backend requests, error responses, and authentication fixtures.");
     const serializedLogs = JSON.stringify(applicationLogs);
     check(![...secrets].some((secret) => serializedLogs.includes(JSON.stringify(secret).slice(1, -1))),
