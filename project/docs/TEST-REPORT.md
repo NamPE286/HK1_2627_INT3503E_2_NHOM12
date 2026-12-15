@@ -51,7 +51,7 @@ Backend — các file chưa đạt 100 % dòng:
 2. **`frontend/src/lib/api.ts` (61 % dòng)** — các hàm gọi API mỏng (wrapper `fetch`) không có test riêng; đã được kiểm gián tiếp qua E2E Newman ở phía backend.
 3. **LLM thật** — test AI review dùng mock; E2E local trả 503 `AI_UNAVAILABLE` vì không cấu hình khoá. Chỉ kiểm hợp đồng, không kiểm chất lượng nội dung AI.
 4. **Môi trường production (Cloudflare edge, D1 thật)** — test in-process dùng SQLite trong bộ nhớ; E2E và load test chạy trên `workerd` local. Hành vi phân tán của Rate Limiting binding (đếm theo từng PoP) không tái hiện được local.
-5. **Đồng thời ghi cùng một document** — chưa có test race giữa 2 PUT song song (D1 tuần tự hoá ghi; load test `write` chỉ quan sát không có lỗi 5xx).
+5. **Đồng thời ghi cùng một document trên D1 thật**: đã có test race 2 PUT song song trên SQLite in-memory (`security.test.ts` S2, kỳ vọng một `200` và một `409`) và load test `write` (0% lỗi 5xx sau bản sửa `04bb05d`). Chưa kiểm trên D1 production, nơi ghi được tuần tự hóa ở phía Cloudflare.
 
 ## 4. Ghi chú về lần chạy
 

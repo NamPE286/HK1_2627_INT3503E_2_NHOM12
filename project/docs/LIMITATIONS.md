@@ -12,12 +12,15 @@ Tài liệu này tóm tắt ranh giới kiến trúc thực tế, các hạng m�
 
 ---
 
-## 2. Hạng mục MVP còn lại (Đang hoàn thiện)
+## 2. Trạng thái MVP (cập nhật Tuần 15, bản `v1.0.0`)
 
-| Hạng mục | Hiện trạng | Việc cần hoàn thiện |
+| Hạng mục | Trạng thái | Bằng chứng |
 |---|---|---|
-| **Khóa quyền ghi cho `VIEWER`** | `OWNER`-only đã khóa trên xóa Workspace và thêm thành viên; các thao tác văn bản hiện mới kiểm tra tư cách thành viên Workspace (`requireWorkspaceAccess`). | Bổ sung kiểm tra `workspaceRole !== "VIEWER"` (trả `403 Forbidden`) cho mọi thao tác tạo/sửa/xóa/nhập văn bản và kích hoạt rà soát AI. |
-| **Rà soát dự thảo bằng AI (1 lời gọi đơn)** | Đã thống nhất nghiệp vụ trong [`SRS.md`](./SRS.md) và quyết định thiết kế tại [`DESIGN-DECISIONS.md`](./DESIGN-DECISIONS.md) (ADR-05); chưa tích hợp code vào `lexide-backend` và `lexide-frontend`. | Bổ sung 1 luồng gọi LLM đồng bộ đơn (stateless, có timeout & xử lý `503`), cập nhật test/Postman và hiển thị kết quả trên tab `PROBLEMS` của Web IDE. |
+| Khóa quyền ghi và AI cho `VIEWER` (`403`) | **Hoàn thành** | `requireWorkspaceWrite` (PR #23); test `security.test.ts` S2 |
+| Rà soát dự thảo bằng AI (1 lời gọi đồng bộ) | **Hoàn thành** | `POST /documents/{id}/ai-review` (#12), bảng PROBLEMS trên IDE (#15); `ai-review.test.ts` |
+| Ghi đồng thời an toàn | **Hoàn thành** (tuần 15) | `409 EDIT_CONFLICT` (`04bb05d`) |
+
+Rủi ro bảo mật còn mở **R2–R7** (giới hạn kích thước `content`, TTL access token, CORS `*`, limiter dùng chung bucket, số vòng PBKDF2, security headers): xem bảng rủi ro trong [`SECURITY-REVIEW.md`](./SECURITY-REVIEW.md). Phần chưa được kiểm thử: xem [`TEST-REPORT.md`](./TEST-REPORT.md) §3.
 
 ---
 

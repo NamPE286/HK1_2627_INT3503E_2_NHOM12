@@ -15,6 +15,11 @@ Hệ thống chạy hoàn toàn trên **Cloudflare Workers / Wrangler** với **
 | [`docs/DESIGN-DECISIONS.md`](./docs/DESIGN-DECISIONS.md) | Các quyết định kiến trúc (ADR-01..ADR-05: 2-Worker MVC, RS256 JWKS, D1/KV, Contract-First/Zod, 1-call AI). |
 | [`docs/LIMITATIONS.md`](./docs/LIMITATIONS.md) | Hiện trạng đã triển khai, phần MVP còn lại và các giới hạn kỹ thuật ngoài phạm vi. |
 | [`docs/DEMO-RUNBOOK.md`](./docs/DEMO-RUNBOOK.md) | Runbook demo, phương án dự phòng mất mạng/AI lỗi, bảng tra nhanh 23 endpoint & checklist deploy. |
+| [`docs/API-GUIDE.md`](./docs/API-GUIDE.md) | **Quickstart cho developer**: xác thực, workflow tích hợp với request/response thật, quy ước lỗi, hướng phát triển (`scripts/quickstart.sh`). |
+| [`docs/LIFECYCLE-PLAN.md`](./docs/LIFECYCLE-PLAN.md) | Versioning, kịch bản v1 → v2, deprecation/migration, release, monitoring, xử lý sự cố. |
+| [`docs/TEST-REPORT.md`](./docs/TEST-REPORT.md) · [`SECURITY-REVIEW.md`](./docs/SECURITY-REVIEW.md) · [`PERFORMANCE-REPORT.md`](./docs/PERFORMANCE-REPORT.md) | Kết quả kiểm thử, đánh giá bảo mật và hiệu năng tuần 15 (bằng chứng trong `docs/evidence/week15/`). |
+| [`docs/FINAL-REPORT.md`](./docs/FINAL-REPORT.md) | Báo cáo cuối kỳ: tổng kết kỹ thuật, hạn chế, bài học, đóng góp cá nhân. |
+| [`CHANGELOG.md`](./CHANGELOG.md) | Lịch sử phiên bản; bản phát hành cuối kỳ là tag `v1.0.0`. |
 | [`ai-rules/README.md`](./ai-rules/README.md) | Bộ quy chuẩn SOA, MVC, bảo mật và kiểm thử áp dụng cho cả nhóm. |
 
 ---
@@ -34,6 +39,19 @@ Hệ thống chạy hoàn toàn trên **Cloudflare Workers / Wrangler** với **
   - Kiểm tra ranh giới tầng MVC tự động qua `tests/mvc-layers.test.ts`.
 
 ---
+
+## Cài đặt từ bản phát hành `v1.0.0`
+
+Yêu cầu: Bun ≥ 1.2, Node.js 22 (dùng cho `npx wrangler`), `jq` (chỉ cần cho quickstart). Không cần Docker hay tài khoản Cloudflare để chạy local.
+
+```bash
+git clone https://github.com/NamPE286/HK1_2627_INT3503E_2_NHOM12.git
+cd HK1_2627_INT3503E_2_NHOM12 && git checkout v1.0.0 && cd project
+(cd backend && bun install) && (cd frontend && bun install)
+npm run dev:seed            # IDE: http://localhost:8788 · API: http://localhost:8080
+scripts/quickstart.sh       # (terminal khác) chạy workflow tích hợp mẫu
+scripts/test-report.sh      # test + coverage + OpenAPI lint
+```
 
 ## Chạy cục bộ (Wrangler)
 
