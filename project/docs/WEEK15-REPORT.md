@@ -14,7 +14,7 @@
 | Lifecycle plan v1 → v2 | Kịch bản tách `content`, kế hoạch deprecation 4 pha, cổng CI phát hiện breaking change | [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md), `25fd0d4`, ảnh 07 |
 | API docs và quickstart | Hướng dẫn API theo hướng sản phẩm, ví dụ request/response thật, `quickstart.sh`, Redoc HTML | [`API-GUIDE.md`](./API-GUIDE.md), ảnh 06 |
 | Final release | CHANGELOG, hướng dẫn cài đặt, tag `v1.0.0` | [`CHANGELOG.md`](../CHANGELOG.md), README |
-| Báo cáo cuối kỳ và slide | Tổng kết, bài học, đóng góp, kịch bản demo, câu hỏi dự kiến; 11 slide | `FINAL-REPORT.md`, `docs/slides/LexIDE-Week15.pptx` |
+| Báo cáo cuối kỳ và slide | Tổng kết, bài học, đóng góp, kịch bản demo, câu hỏi dự kiến; 11 slide | `FINAL-REPORT.md` (bản Word: `docs/LexIDE-Week15-Report.docx`), `docs/slides/LexIDE-Week15.pptx` |
 
 ## 2. Việc chưa xong
 

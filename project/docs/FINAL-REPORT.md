@@ -89,7 +89,7 @@
 | Tuần 11–12 | Chốt đề tài qua TrafficLex → LexImpact | PR #1–#3 |
 | Tuần 13 | 3 backend Worker SOA, SvelteKit IDE; chia 5 nhánh cho 5 thành viên | PR #4–#11 |
 | Tuần 14 | Gộp về 2 Worker MVC, CI/CD; AI review; RBAC (issue #13); phân trang (issue #14) | `e18c533`, `395291d`, PR #23 (1 review), PR #24 |
-| Tuần 15 | Security suite, load test, 2 bản sửa lỗi hiệu năng/đồng thời, sửa R1, lifecycle, DX, release | 30 commit `413b849` → tag `v1.0.0` |
+| Tuần 15 | Security suite, load test, 2 bản sửa lỗi hiệu năng/đồng thời, sửa R1, lifecycle, DX, release | 30 commit từ `413b849` tới tag `v1.0.0` |
 
 **Issues:** đã đóng #13, #14, #16, #17, #18, #20, #21. Còn mở trên GitHub nhưng code đã xong: #12 (AI review, `395291d`), #15 (IDE AI, `2ed95f8`), #19 (deploy, `8cf8347`), #22 (MVP tuần 14). Nên đóng các issue này kèm link commit trước buổi bảo vệ.
 
