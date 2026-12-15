@@ -2,7 +2,7 @@
 
 Phạm vi: `lexide-backend` (Cloudflare Worker, Hono, D1, KV) — 18 operation trong `contracts/openapi.yaml`.
 Phương pháp: đọc mã nguồn guard/controller/model + **kiểm thử tấn công tự động** trong
-[`backend/tests/security.test.ts`](../backend/tests/security.test.ts) (18 ca, 176 assertion) + audit log Newman.
+[`backend/tests/security.test.ts`](../backend/tests/security.test.ts) (10 test, 97 assertion) + audit log Newman.
 
 Chạy lại:
 
@@ -19,12 +19,12 @@ Bằng chứng: `docs/evidence/week15/security-tests.txt`, ảnh `docs/evidence/
 | Kiểm soát | Hiện trạng | Bằng chứng |
 |---|---|---|
 | Token | JWT **RS256**, khoá RSA 2048 sinh trong KV, public key công bố tại `/.well-known/jwks.json` | `lib/crypto.ts` |
-| Chống algorithm confusion | `jwtVerify(..., { algorithms: ["RS256"], issuer })` — token `alg=none` và HS256 bị từ chối | test *alg=none and HS256 tokens are refused* |
-| Chống sửa payload | Đổi `role`/`sub` trong payload → chữ ký sai → 401 | test *tampered payload* |
-| Hết hạn | Token ký bằng đúng khoá server nhưng `exp` quá khứ → 401 | test *expired token* |
-| Header sai định dạng | Thiếu / `Basic` / `Bearer` rỗng / có khoảng trắng → 401 `UNAUTHORIZED` | test *missing, malformed…* |
-| Refresh token | Opaque, lưu **hash**, xoay vòng (rotation) + phát hiện tái sử dụng → thu hồi cả family; logout thu hồi | test *refresh token cannot be reused after logout* + `app.test.ts` |
-| Dò tài khoản | Sai mật khẩu và email không tồn tại trả **cùng** 401, cùng `detail` | test *no user enumeration* |
+| Chống algorithm confusion | `jwtVerify(..., { algorithms: ["RS256"], issuer })` — token `alg=none` và HS256 bị từ chối | S1 |
+| Chống sửa payload | Đổi `role`/`sub` trong payload → chữ ký sai → 401 | S1 |
+| Hết hạn | Token ký bằng đúng khoá server nhưng `exp` quá khứ → 401 | S1 |
+| Header sai định dạng | Thiếu / `Basic` / `Bearer` rỗng / có khoảng trắng → 401 `UNAUTHORIZED` | S1 |
+| Refresh token | Opaque, lưu **hash**, xoay vòng (rotation) + phát hiện tái sử dụng → thu hồi cả family; logout thu hồi | S1 + `app.test.ts` |
+| Dò tài khoản | Sai mật khẩu và email không tồn tại trả **cùng** 401, cùng `detail` | S1 |
 | Lưu mật khẩu | PBKDF2-SHA256, 100 000 vòng, salt 16 byte ngẫu nhiên, so sánh hằng thời gian | `hashPassword`, `timingSafeEqualStrings` |
 
 ## 2. Authorization & truy cập chéo dữ liệu (S2)
@@ -41,10 +41,12 @@ Kịch bản tấn công đã minh hoạ (đều **bị chặn**):
 
 | # | Kịch bản | Kết quả |
 |---|---|---|
-| A1 | Bob GET/DELETE workspace của Alice, tự thêm mình làm OWNER | 403 `FORBIDDEN` ×3; danh sách workspace của Bob không chứa workspace Alice |
-| A2 | Bob gửi `X-Workspace-Id` = workspace của Alice để đọc/sửa/xoá document | 403 `FORBIDDEN` ×5 |
-| A3 | Bob dùng **workspace của chính mình** + `documentId` của Alice (IDOR kinh điển) | 404 `DOCUMENT_NOT_FOUND` ×4; nội dung của Alice không đổi |
-| A4 | VIEWER tạo/sửa/xoá document, gọi AI review, thêm thành viên, xoá workspace | 403 `FORBIDDEN` ×6; đọc vẫn 200 |
+| A1 | Bob GET/DELETE workspace của Alice, tự thêm mình làm OWNER | 403 `FORBIDDEN` ×3 |
+| A2 | Bob gửi `X-Workspace-Id` = workspace của Alice để đọc/sửa/xoá document | 403 `FORBIDDEN` ×3 |
+| A3 | Bob dùng **workspace của chính mình** + `documentId` của Alice (IDOR kinh điển) | 404 `DOCUMENT_NOT_FOUND` ×3; nội dung của Alice không đổi |
+| A4 | VIEWER tạo/sửa/xoá document, gọi AI review, xoá workspace | 403 `FORBIDDEN` ×5; đọc vẫn 200 |
+
+| A5 | Hai PUT song song trên cùng version (lost update) | 1×200, 1×409 `EDIT_CONFLICT`; lịch sử đúng version 1, 2 |
 
 > A3 trả **404** thay vì 403 là có chủ đích: không tiết lộ rằng ID đó tồn tại ở tenant khác.
 
@@ -52,8 +54,8 @@ Kịch bản tấn công đã minh hoạ (đều **bị chặn**):
 
 - Zod `.strict()` cho mọi body/query/param → field lạ (`is_admin: true`), enum sai, email sai, JSON hỏng → **400** Problem Details (không bao giờ 500).
 - ID dạng UUID được kiểm tra trước khi chạm DB (`not-a-uuid`, `1 OR 1=1` trong header → 400).
-- **SQL injection**: mọi query dùng `prepare().bind()`; payload `' OR '1'='1`, `'; DROP TABLE documents; --`, `UNION SELECT` trong `?q=` trả 0 kết quả, bảng còn nguyên.
-- **XSS**: API chỉ trả `application/json`; payload `<script>` được lưu như dữ liệu, frontend render qua Svelte (auto-escape).
+- **SQL injection**: mọi query dùng `prepare().bind()`; payload `' OR '1'='1`, `'; DROP TABLE documents; --` trong `?q=` trả 0 kết quả, bảng còn nguyên.
+- **XSS**: API chỉ trả `application/json`; frontend render qua Svelte (auto-escape).
 - Upload: ≤ 5 MB, chỉ `.txt`/`.docx`, XML giải nén ≤ 10 MB (chống zip-bomb), Content-Type sai → 415.
 
 ## 4. Xử lý thông tin nhạy cảm (S4)
@@ -66,8 +68,8 @@ Kịch bản tấn công đã minh hoạ (đều **bị chặn**):
 ## 5. Rate limiting & logging (S5)
 
 - Cloudflare Rate Limiting binding: **300 request / 60 s / IP** trên `/api/*`, vượt ngưỡng → 429 + `Retry-After: 60` + Problem Details.
-- **Lỗ hổng đã sửa trong tuần 15** (commit `413b849`): key trước đây lấy `cf-connecting-ip ?? x-forwarded-for`. `X-Forwarded-For` do client tự đặt nên kẻ tấn công có thể đổi key mỗi request để vượt giới hạn (ví dụ brute-force login). Nay chỉ tin `cf-connecting-ip` (do edge Cloudflare gắn, client không giả được). Test: *spoofed X-Forwarded-For cannot rotate it*.
-- Brute-force login: sau khi hết hạn mức → 429 liên tiếp (test *brute-force login is cut off*); kịch bản thật trên `wrangler dev` xem `PERFORMANCE-REPORT.md` → phase B.
+- **Lỗ hổng đã sửa trong tuần 15** (commit `413b849`): key trước đây lấy `cf-connecting-ip ?? x-forwarded-for`. `X-Forwarded-For` do client tự đặt nên kẻ tấn công có thể đổi key mỗi request để vượt giới hạn (ví dụ brute-force login). Nay chỉ tin `cf-connecting-ip` (do edge Cloudflare gắn, client không giả được). Test: S5.
+- Brute-force login: sau khi hết hạn mức → 429 liên tiếp (test S5); kịch bản thật trên `wrangler dev` xem `PERFORMANCE-REPORT.md` → phần rate limiter.
 - Mỗi response có `X-Correlation-Id`, trùng với `correlation_id` trong body lỗi và trong log → truy vết sự cố.
 
 ## 6. Tổng hợp rủi ro còn lại & khuyến nghị

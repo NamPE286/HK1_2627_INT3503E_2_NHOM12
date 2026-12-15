@@ -9,6 +9,7 @@ Ngày chạy: 15/12/2026 · Máy: Apple M4 (10 nhân, 16 GB), macOS (Darwin 27) 
 ./project/scripts/test-report.sh security   # chỉ bộ security, in từng ca
 ./project/scripts/run-local-evidence.sh     # E2E: Newman trên wrangler dev + D1 local, có audit log
 ./project/scripts/load/run-load.sh          # performance (xem PERFORMANCE-REPORT.md)
+./project/scripts/load/run-load.sh compare  # GET /documents trước/sau khi sửa SELECT *
 ```
 
 Log thô: `docs/evidence/week15/backend-tests.txt`, `frontend-tests.txt`, `security-tests.txt`, `openapi-lint.txt`.
@@ -20,8 +21,8 @@ Log thô: `docs/evidence/week15/backend-tests.txt`, `frontend-tests.txt`, `secur
 | Unit | `bun test` | crypto, hash, outline parser, docx parser, AI client, cursor | **pass** |
 | Integration (in-process) | `bun test` + D1 giả lập bằng SQLite (`tests/helpers/cf-mocks.ts`) | Toàn bộ route qua `app.request()` | **pass** |
 | Contract | `contract.test.ts` + Ajv so với `openapi.yaml` | 22 response của 18 operation khớp schema; `redocly lint` hợp lệ | **pass** |
-| Security | `security.test.ts` (mới, tuần 15) | AuthN, IDOR, VIEWER, validation, SQLi/XSS, rò rỉ bí mật, rate limit | **18/18 pass** |
-| **Backend tổng** | | 11 file | **72 pass / 0 fail · 1 336 assertion** |
+| Security | `security.test.ts` (mới, tuần 15) | AuthN, IDOR, VIEWER, race PUT, validation, SQLi, rò rỉ bí mật, rate limit | **10/10 pass** |
+| **Backend tổng** | | 11 file | **64 pass / 0 fail · 1 262 assertion** |
 | Frontend | `bun test worker/ tests/` | Worker `/config.json`, API client, AI review UI, diff phiên bản | **23 pass / 0 fail · 214 assertion** |
 | E2E | Newman + `wrangler dev` + D1 local | 24 request (23 backend + 1 frontend), mọi route × method | **24/24 request, 46/46 assertion, 0 fail** |
 | E2E audit | `audit-newman-logs.mjs` | Lỗi theo Problem Details, log đủ 23/23 request, log không chứa credential | **pass** |
@@ -30,7 +31,7 @@ Log thô: `docs/evidence/week15/backend-tests.txt`, `frontend-tests.txt`, `secur
 
 | Thành phần | % Functions | % Lines |
 |---|---|---|
-| **Backend (`src/`)** | **98.84** | **97.67** |
+| **Backend (`src/`)** | **98.89** | **97.70** |
 | Frontend (`src/lib/*.ts`, `worker/`) | 84.17 | 85.02 |
 
 Backend — các file chưa đạt 100 % dòng:
@@ -41,7 +42,7 @@ Backend — các file chưa đạt 100 % dòng:
 | `middlewares/guards.ts` | 93.46 | 65–71 | Nhánh `requireWorkspaceAccess` khi không có `claims` — không thể xảy ra vì `requireAuth` luôn chạy trước (code phòng thủ) |
 | `lib/ai-client.ts` | 95.42 | 124, 135–142 | Provider trả envelope không phải object, hoặc `content` dạng mảng parts (định dạng ít gặp của OpenAI-compatible API) |
 | `lib/docx.ts` | 95.00 | 52–57 | Thẻ `<w:br>`, `<w:cr>`, `<w:tab>` (xuống dòng/tab trong run) — fixture .docx chưa có |
-| `controllers/document.controller.ts` | 98.08 | 118, 125, 137, 145 | Import: thiếu field `file`, field metadata sai trong multipart, file vượt giới hạn khi giải nén |
+| `controllers/document.controller.ts` | 97.80 | 119, 126, 138, 146, 222 | Import: thiếu field `file`, field metadata sai trong multipart, file vượt giới hạn khi giải nén; nhánh lỗi DB khác conflict khi PUT |
 | `controllers/auth.controller.ts` | 97.39 | 127, 132 | Refresh token đã hết hạn; user đã bị xoá nhưng refresh token còn |
 
 ## 3. Phần chưa được kiểm thử (và vì sao)
