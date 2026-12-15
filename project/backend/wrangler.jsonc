@@ -1,6 +1,7 @@
 {
     "$schema": "node_modules/wrangler/config-schema.json",
     "name": "lexide-backend",
+    "account_id": "98e26f44379fc23ac02bd0c2bf84a985",
     "main": "src/index.ts",
     "compatibility_date": "2026-04-01",
     "workers_dev": true,
@@ -14,7 +15,9 @@
         "ALLOWED_ORIGIN": "*",
         "FRONTEND_URL": "https://lexide-frontend.nampe.workers.dev",
         "ACCESS_TOKEN_TTL_SECONDS": "3600",
-        "REFRESH_TOKEN_TTL_SECONDS": "604800"
+        "REFRESH_TOKEN_TTL_SECONDS": "604800",
+        "AI_API_URL": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "AI_MODEL": "gemini-2.5-flash"
     },
     "ratelimits": [
         {

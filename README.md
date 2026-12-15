@@ -42,9 +42,7 @@ Chạy local hoạt động **ngay lập tức không cần secret** (D1, KV, RS
 
   # Tùy chọn — bật tính năng rà soát AI (POST /api/v1/documents/:id/ai-review).
   # Nếu bỏ trống, hệ thống vẫn chạy bình thường và riêng ai-review trả về 503 AI_UNAVAILABLE.
-  AI_API_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
-  AI_API_KEY=replace-with-your-api-key
-  AI_MODEL=gemini-2.5-flash
+  AI_API_KEY=replace-with-your-api-key   # AI_API_URL, AI_MODEL đã có trong wrangler.jsonc
   ```
 - `project/frontend/.dev.vars` *(tùy chọn)*:
   ```dotenv

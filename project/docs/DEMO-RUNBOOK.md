@@ -177,12 +177,7 @@ cd project/backend
 # Bắt buộc (secret — nhập giá trị khi Wrangler hỏi):
 npx wrangler secret put AI_API_KEY --config wrangler.jsonc
 
-# Cấu hình endpoint OpenAI-compatible & tên model (secret hoặc vars trong Cloudflare Dashboard):
-npx wrangler secret put AI_API_URL --config wrangler.jsonc
-# Ví dụ: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
-
-npx wrangler secret put AI_MODEL --config wrangler.jsonc
-# Ví dụ: gemini-2.5-flash
+# AI_API_URL (Gemini OpenAI-compat) và AI_MODEL (gemini-2.5-flash) đã cố định trong wrangler.jsonc → vars.
 ```
 
 ### 3. Áp dụng D1 migrations & Deploy 2 Workers

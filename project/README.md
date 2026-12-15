@@ -68,7 +68,7 @@ npm run clear:seed   # Reset sạch local D1/KV và seed lại dữ liệu mẫu
 ```bash
 cd project/backend
 bun install
-cp .dev.vars.example .dev.vars  # Tùy chọn: điền AI_API_URL, AI_API_KEY, AI_MODEL để bật AI Review
+cp .dev.vars.example .dev.vars  # Tùy chọn: điền AI_API_KEY để bật AI Review
 bun run db:migrate
 bun run db:seed                 # Seed 3 tài khoản demo: OWNER, EDITOR, VIEWER (Password123!)
 bun run typecheck
@@ -94,12 +94,10 @@ bun run dev:worker
 
 ## Deploy lên Cloudflare (2 Workers)
 
-1. Nạp biến AI trên Cloudflare (không lưu key trong code/git), chạy migration lên D1 (`lexide-backend-db`) và deploy Backend Worker (`lexide-backend`):
+1. Nạp `AI_API_KEY` (secret duy nhất của Worker; `AI_API_URL`, `AI_MODEL`, `account_id` đã cố định trong `wrangler.jsonc`), chạy migration lên D1 (`lexide-backend-db`) và deploy Backend Worker (`lexide-backend`):
    ```bash
    cd project/backend
    npx wrangler secret put AI_API_KEY --config wrangler.jsonc
-   npx wrangler secret put AI_API_URL --config wrangler.jsonc
-   npx wrangler secret put AI_MODEL --config wrangler.jsonc
    bun run db:migrate:remote
    ./scripts/deploy-backend.sh
    ```
@@ -145,6 +143,5 @@ npx --yes newman run project/postman/lexide-backend.postman_collection.json \
 
 - **CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)): chạy trên mỗi PR và push vào `main` (`verify-two-workers`, `backend-ci`, `frontend-ci`).
 - **CD** ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)): tự động chạy sau khi CI trên `main` pass, thực hiện remote D1 migration, deploy 2 Workers và chạy `project/scripts/smoke-live.sh`.
-- Cấu hình 2 GitHub Secrets trong **Settings → Secrets and variables → Actions**:
+- Chỉ cần **1 GitHub Secret** trong **Settings → Secrets and variables → Actions** (`account_id` đã nằm trong `wrangler.jsonc`):
   - `CLOUDFLARE_API_TOKEN` (quyền `Workers Scripts: Edit`, `D1: Edit`, `Workers KV Storage: Read`, `Account Settings: Read`)
-  - `CLOUDFLARE_ACCOUNT_ID`
