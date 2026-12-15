@@ -1,7 +1,6 @@
 {
     "$schema": "node_modules/wrangler/config-schema.json",
     "name": "lexide-backend",
-    "account_id": "98e26f44379fc23ac02bd0c2bf84a985",
     "main": "src/index.ts",
     "compatibility_date": "2026-04-01",
     "workers_dev": true,
