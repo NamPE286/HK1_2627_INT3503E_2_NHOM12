@@ -1,0 +1,146 @@
+# BÁO CÁO CUỐI KỲ — LexIDE (Final Defense, Tuần 15)
+
+**Môn:** Kiến trúc Hướng dịch vụ (INT3503E_2) · **Nhóm 12** · **Bản phát hành:** tag `v1.0.0` · **Ngày:** 15/12/2026
+
+| | |
+|---|---|
+| Repository | https://github.com/NamPE286/HK1_2627_INT3503E_2_NHOM12 (thư mục `project/`) |
+| Live | Frontend `https://lexide-frontend.nampe.workers.dev` · API `https://lexide-backend.nampe.workers.dev` |
+| OpenAPI | [`backend/contracts/openapi.yaml`](../backend/contracts/openapi.yaml) · HTML: [`docs/api/index.html`](./api/index.html) |
+| Bằng chứng | [`docs/evidence/week15/`](./evidence/week15/README.md): 7 ảnh Terminal.app thật cùng log, JUnit và JSONL thô |
+
+> **Tóm tắt một câu:** LexIDE là API quản lý, soạn thảo và rà soát văn bản luật (23 operation) chạy trên Cloudflare Workers, gồm 64 test backend với 97,7% coverage, 10 kịch bản tấn công đều bị chặn, và load test với 0% lỗi. Load test phát hiện và giúp sửa 2 lỗi thật: tăng thông lượng ×26 và loại bỏ lỗi 500 khi sửa đồng thời. Kế hoạch v1 → v2 có cổng CI tự động chặn breaking change.
+
+---
+
+## 1. Automated testing (chi tiết: [`TEST-REPORT.md`](./TEST-REPORT.md))
+
+| Loại | Kết quả | Ảnh |
+|---|---|---|
+| Unit, integration, contract (Ajv so với OpenAPI) | Backend **64/64 pass, 1 262 assertion** | 01 |
+| Coverage | Backend **97,70% lines / 98,89% functions**; frontend 85,02% lines | 01 |
+| Security | **10/10** (S1–S5) | 02 |
+| E2E Newman trên `wrangler dev` | **24/24 request, 46/46 assertion**; audit xác nhận log không chứa credential | 03 |
+| OpenAPI lint (redocly) | Hợp lệ | 01 |
+
+**Phần chưa được kiểm thử:** component Svelte (cần Playwright); nội dung trả về từ LLM thật (chỉ kiểm hợp đồng bằng mock); hành vi trên D1 production và rate limit phân tán theo từng PoP.
+
+## 2. Hiệu năng (chi tiết: [`PERFORMANCE-REPORT.md`](./PERFORMANCE-REPORT.md))
+
+**Điều kiện đo:** Apple M4 10 nhân · `wrangler dev` (workerd) + D1 local · closed model, không có think time · mỗi lượt 30 giây · 50 văn bản × 64 KB · tắt rate limiter (trừ lượt burst).
+
+| Workload | VUs | Throughput | p50 | p95 | Error |
+|---|---|---|---|---|---|
+| read `GET /documents/{id}` | 10 / 50 / 100 | 426 / 456 / 474 req/s | 23 / 107 / 210 ms | 28 / 124 / 235 ms | 0% |
+| write `PUT` | 50 | 335 req/s | 149 ms | 178 ms | 0% (392 × 409 là xung đột hợp lệ) |
+| mixed (50% list · 20% get · 10% outline · 10% create · 10% update) | 50 | 467 req/s | 106 ms | 130 ms | 0% |
+| login (PBKDF2 100k) | 10 | 132 req/s | 74 ms | 84 ms | 0% |
+| burst, bật limiter | 20 | — | — | — | 297 × 200, sau đó 17 358 × 429 |
+
+**Hai vấn đề load test phát hiện, cả hai đã sửa:**
+
+1. **Nút thắt `GET /documents`:** câu truy vấn `SELECT *` đọc cả `content` (64 KB) của mọi dòng rồi bỏ đi. Sau khi chỉ chọn các cột tóm tắt: **19 → 497 req/s (×26), p50 2 558 → 99 ms** (ảnh 05, commit `a7134dc`).
+2. **Lỗi 500 khi hai `PUT` đồng thời:** 0,9–3,8% request bị lỗi do vi phạm khóa chính `document_versions`. Đã sửa bằng optimistic concurrency, trả `409 EDIT_CONFLICT` (commit `04bb05d`); có test tái hiện, và test này fail nếu gỡ bản sửa.
+
+## 3. Security review (chi tiết: [`SECURITY-REVIEW.md`](./SECURITY-REVIEW.md))
+
+- **AuthN:** RS256 cùng JWKS, chống algorithm confusion (`alg=none` và HS256 đều bị từ chối), refresh rotation có phát hiện token dùng lại, không lộ email nào tồn tại khi đăng nhập sai.
+- **AuthZ / truy cập chéo:** A1–A5 đều bị chặn. Bob dùng ID văn bản của Alice qua workspace của chính mình nhận `404` (không lộ việc ID đó tồn tại). VIEWER ghi nhận `403`.
+- **Validation:** Zod `.strict()`; SQL injection được xử lý như dữ liệu thường; XML trong `.docx` giới hạn 10 MB để chống zip-bomb.
+- **Dữ liệu nhạy cảm:** response không chứa hash hay salt; JWKS không chứa khóa bí mật; lỗi 500 không lộ stack trace; log không có credential.
+- **Rate limit và logging:** **đã sửa lỗ hổng R1**: kẻ tấn công có thể giả mạo `X-Forwarded-For` để vượt giới hạn brute-force (`413b849`). Mọi response và mọi dòng log đều có `X-Correlation-Id`.
+- **Rủi ro còn mở, có khuyến nghị:** R2 chưa giới hạn kích thước `content`, R3 access token còn hiệu lực sau logout, R4 CORS `*`, R5 limiter dùng chung bucket, R6 PBKDF2 100k vòng, R7 thiếu security headers.
+
+## 4. Quản lý vòng đời API (chi tiết: [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md))
+
+- URI major versioning `/api/v1`, SemVer trong `info.version` và git tag, CHANGELOG theo Keep a Changelog, ADR-06.
+- **Kịch bản v1 → v2:** tách `content` khỏi `GET /documents/{id}` sang `/content` có ETag, xuất phát từ số liệu hiệu năng. Consumer bị ảnh hưởng là Web IDE (`ide.svelte.ts:231` đọc `doc.content`).
+- **Cổng CI `contract-diff.ts`:** các thay đổi tuần 15 cho exit 0 (tương thích); kịch bản v2 cho exit 1 vì xoá field `Document.content` (ảnh 07).
+- **Deprecation:** 4 pha Plan → Pilot → Migrate → Sunset (180 ngày), header `Deprecation`/`Sunset`/`Link`, sau đó trả `410 Gone`. Thông báo consumer qua 5 kênh.
+- **Release và vận hành:** PR → CI (thêm cổng breaking-change) → CD (migrate D1, deploy, smoke test) → tag. Rollback bằng `wrangler rollback` hoặc D1 time-travel. Theo dõi qua `/ready`, tỷ lệ 5xx và p95; runbook xử lý sự cố dựa trên correlation id.
+
+## 5. API as a Product & DX (chi tiết: [`API-GUIDE.md`](./API-GUIDE.md))
+
+- **Consumer và giá trị:** lưu dự thảo có lịch sử phiên bản, tự tách cấu trúc Chương/Điều/Khoản/Điểm, AI rà soát bằng một lời gọi, làm việc nhóm có phân quyền.
+- **Chỉ số thành công:** time-to-first-call dưới 10 phút; tỷ lệ 5xx dưới 0,1%; p95 đọc dưới 300 ms; 0 breaking change ngoài lịch.
+- **Quickstart:** `scripts/quickstart.sh` chạy 12 request trong **0,18 giây** (ảnh 06). Tài liệu có hướng dẫn xác thực, bảng quyền theo vai trò, ví dụ request/response thật, quy ước lỗi, rate limit và phân trang.
+- **Hướng phát triển:** v2 kèm ETag, webhook, API key cho server-to-server, SDK sinh từ OpenAPI; mô hình cung cấp Free / Team / Enterprise.
+
+## 6. So sánh yêu cầu ban đầu ↔ kết quả cuối
+
+| Yêu cầu (SRS) | Kết quả `v1.0.0` |
+|---|---|
+| FR-01 Trạng thái hệ thống, JWKS | ✓ `/healthz`, `/ready`, `/.well-known/jwks.json` |
+| FR-02 Định danh, phiên đăng nhập | ✓ RS256, refresh rotation, `Idempotency-Key` |
+| FR-03 Workspace và RBAC | ✓ OWNER/EDITOR/VIEWER; VIEWER bị khóa ghi (PR #23) |
+| FR-04 Kho văn bản, nhập tệp | ✓ CRUD, tìm kiếm, phân trang cursor (PR #24), `.txt`/`.docx` |
+| FR-05 Phiên bản, mục lục | ✓ Tự tăng version, cây Chương → Điểm; thêm `409` khi sửa đồng thời |
+| FR-06 AI review một lời gọi | ✓ Backend (#12) và bảng PROBLEMS trên IDE (#15); trả `503` khi AI lỗi |
+| NFR Contract-first, RFC 9457, truy vết | ✓ OpenAPI 3.1 (23 operation), Ajv, Problem Details, `X-Correlation-Id` |
+
+**Thay đổi phạm vi so với ban đầu:** ở tuần 13 nhóm dự định chạy 3 backend Worker cùng Service Bindings, Queues và pipeline AI nhiều tầng. Tuần 14 nhóm gộp lại thành **2 Worker theo Modular Monolith MVC** và AI một lời gọi (ADR-01, ADR-05), vì kiến trúc nhiều Worker làm tăng độ phức tạp vận hành trong khi chưa có tải thực tế nào đòi hỏi tách dịch vụ.
+
+**Hạn chế còn lại:** rủi ro R2–R7; chưa có test UI (Playwright); số liệu hiệu năng đo trên máy local nên chỉ dùng để so sánh trước/sau; v2 mới ở mức kế hoạch; chưa hỗ trợ cộng tác real-time, OCR/PDF hay tách cấp `Mục` ([`LIMITATIONS.md`](./LIMITATIONS.md)).
+
+## 7. Lịch sử thay đổi quan trọng & Git
+
+| Mốc | Nội dung | Bằng chứng |
+|---|---|---|
+| Tuần 11–12 | Chốt đề tài qua TrafficLex → LexImpact | PR #1–#3 |
+| Tuần 13 | 3 backend Worker SOA, SvelteKit IDE; chia 5 nhánh cho 5 thành viên | PR #4–#11 |
+| Tuần 14 | Gộp về 2 Worker MVC, CI/CD; AI review; RBAC (issue #13); phân trang (issue #14) | `e18c533`, `395291d`, PR #23 (1 review), PR #24 |
+| Tuần 15 | Security suite, load test, 2 bản sửa lỗi hiệu năng/đồng thời, sửa R1, lifecycle, DX, release | 30 commit `413b849` → tag `v1.0.0` |
+
+**Issues:** đã đóng #13, #14, #16, #17, #18, #20, #21. Còn mở trên GitHub nhưng code đã xong: #12 (AI review, `395291d`), #15 (IDE AI, `2ed95f8`), #19 (deploy, `8cf8347`), #22 (MVP tuần 14). Nên đóng các issue này kèm link commit trước buổi bảo vệ.
+
+**Git contributions** (`git log --all --no-merges`, tính đến 15/12/2026):
+
+| Thành viên (GitHub) | Commit | Dòng +/− | Phần phụ trách chính |
+|---|---|---|---|
+| Bùi Hùng Nam (`NamPE286`) | 79 | +66 596 / −32 029 | Library service (tuần 13), gộp kiến trúc 2 Worker MVC, CI/CD, AI review, Web IDE AI, toàn bộ hạng mục tuần 15 |
+| Nguyễn Sơn (`Nostagi`) | 9 | +19 150 / −2 397 | Contracts OpenAPI/AsyncAPI, ADR (tuần 13); phân trang cursor và lọc văn bản (#14, PR #24) |
+| Ngô Anh Tú (`NgoAnhTu`) | 9 | +6 018 / −2 117 | SvelteKit VSCode IDE, Ajv contract tests, E2E Wrangler, tài liệu tuần 13 |
+| Bùi Hải Phương (`PhuongBui69`) | 6 | +2 165 / −469 | API Gateway (CORS, JWKS, rate limit) tuần 13; RBAC VIEWER và chuẩn hóa lỗi (#13, PR #23) |
+| `someRandomEdu` *(điền họ tên)* | 6 | +1 994 / −803 | Identity service: RS256 JWT/JWKS, refresh rotation, workspace (tuần 13) |
+
+> Số dòng có cả file sinh tự động (lockfile, HTML Redoc, bundle) nên chỉ mang tính tham khảo. Số commit và PR phản ánh đóng góp sát hơn.
+
+## 8. Bài học
+
+1. **Đo trước, tối ưu sau.** Cả 2 lỗi lớn nhất (`SELECT *`, race khi `PUT`) không bị unit test phát hiện mà chỉ lộ ra dưới tải đồng thời. Load test vừa là công cụ đo hiệu năng, vừa là công cụ tìm bug.
+2. **Test phải mô phỏng đúng hạ tầng.** Mock D1 ban đầu không chạy `batch` trong transaction nên che mất race condition. Sửa mock cho giống D1 thật (`c6dd08e`) thì test mới tái hiện được lỗi.
+3. **Đừng tin header do client gửi.** Lỗ hổng R1 nằm ở một fallback trông vô hại (`?? x-forwarded-for`).
+4. **Đơn giản hóa kiến trúc là quyết định đúng.** Từ 3 Worker cùng Queues gộp về 2 Worker giúp nhóm có thời gian làm chất lượng (test, bảo mật, hiệu năng) thay vì chỉ lo vận hành hạ tầng.
+5. **Hợp đồng là sản phẩm.** Khi OpenAPI là nguồn sự thật duy nhất, việc kiểm tra breaking change bằng máy (`contract-diff.ts`) chỉ tốn khoảng 30 dòng code.
+
+---
+
+## Phụ lục A — Kịch bản bảo vệ (khoảng 15 phút, phần lớn thời gian dành cho bằng chứng chất lượng)
+
+| Phút | Nội dung | Thao tác / bằng chứng |
+|---|---|---|
+| 0–1 | Giới thiệu, kiến trúc 2 Worker | Slide 1–2 |
+| 1–3 | Demo nghiệp vụ ngắn trên IDE: đăng nhập → mở dự thảo → sửa → Ctrl+S thành v2 → OUTLINE → AI review → PROBLEMS | `npm run dev:seed`, tài khoản `demo@lexide.vn` |
+| 3–5 | Automated tests và coverage | Chạy trực tiếp `scripts/test-report.sh` (~20 s) hoặc ảnh 01, 02 |
+| 5–8 | **Security live:** IDOR và brute force | `scripts/test-report.sh security` (ảnh 02); giải thích A3 trả 404 thay vì 403 và R1 |
+| 8–11 | **Performance live:** trước/sau khi sửa `SELECT *`, lỗi 409 khi sửa đồng thời | `DURATION=10 scripts/load/run-load.sh compare` (~1 phút) hoặc ảnh 04, 05 |
+| 11–13 | **Thay đổi API ảnh hưởng consumer:** v1 → v2 | `bun run contracts:diff … --demo-v2` (ảnh 07): exit 1, chỉ ra `ide.svelte.ts:231` |
+| 13–14 | Quickstart / DX | `scripts/quickstart.sh` (ảnh 06), mở `docs/api/index.html` |
+| 14–15 | Tổng kết, hạn chế, đóng góp | Slide 10–11 |
+
+**Phương án dự phòng:** nếu mất mạng thì chạy toàn bộ trên local (không cần Internet). Nếu AI lỗi, trình bày việc API trả `503` mà các chức năng khác vẫn chạy (đây chính là một tính năng). Nếu máy chậm, dùng 7 ảnh trong `docs/evidence/week15/`.
+
+## Phụ lục B — Câu hỏi giảng viên có thể hỏi & ý trả lời
+
+| Câu hỏi | Ý chính để trả lời | Người trả lời gợi ý |
+|---|---|---|
+| Vì sao số đo local có ý nghĩa? | Chỉ dùng để **so sánh tương đối** trước/sau trên cùng máy và cùng cấu hình; mọi điều kiện đều được ghi lại. Trên Cloudflare, Worker tự scale nên D1 sẽ là điểm nghẽn tiếp theo. | Nam |
+| p95 / p99 tính thế nào? | Lưu latency của từng request, sắp xếp, lấy phần tử ở vị trí 95% / 99% (`load.ts`). | Nam |
+| Vì sao 409 không tính là lỗi? | Đó là phản hồi đúng theo hợp đồng cho xung đột ghi. Client tải lại và lưu lại. Lỗi thật là 5xx. | Nam |
+| Bob đoán được ID văn bản của Alice thì sao? | Mọi query đều lọc `AND workspace_id = ?`; không phải thành viên thì nhận 403, dùng workspace khác thì nhận 404 (test A2, A3). | Phương |
+| Vì sao VIEWER vẫn được gọi GET? | Đúng ma trận quyền trong SRS §2.2: VIEWER được đọc, không được ghi hay gọi AI. | Phương |
+| JWT bị lộ thì làm gì? | Access token có TTL 1 giờ (R3). Refresh token bị thu hồi khi logout hoặc khi phát hiện dùng lại. Đề xuất rút TTL xuống 15 phút hoặc dùng denylist `jti`. | someRandomEdu |
+| Phân trang cursor khác offset thế nào? | Keyset `(updated_at, id)`: ổn định khi có bản ghi mới chen vào, không phải quét bỏ qua các dòng trước. | Sơn |
+| Khi nào bắt buộc lên v2? | Khi xoá hoặc đổi tên field, đổi kiểu, chuyển optional thành required, siết validation; CI `contract-diff.ts` tự phát hiện. | Sơn / Nam |
+| Contract test làm gì? | Ajv đối chiếu response thật với schema trong `openapi.yaml`; 22 response trên 18 operation. | Tú |
+| Vì sao bỏ kiến trúc 3 Worker? | Service Bindings và Queues làm tăng độ phức tạp deploy và debug mà chưa có nhu cầu scale độc lập; Modular Monolith vẫn giữ ranh giới module và MVC được test tự động. | Cả nhóm |
