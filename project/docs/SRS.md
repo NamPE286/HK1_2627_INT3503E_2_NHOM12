@@ -28,8 +28,8 @@ LexIDE hỗ trợ người dùng soạn thảo và đối chiếu văn bản quy
 | **Đã triển khai** | Quản lý đa không gian làm việc (Multi-Workspace), cô lập dữ liệu theo Workspace, gán vai trò thành viên (`OWNER`, `EDITOR`, `VIEWER`). |
 | **Đã triển khai** | CRUD văn bản (`CORPUS`/`DRAFT`), tìm kiếm theo từ khóa/loại, phân trang danh sách, nhập tệp `.txt`/`.docx`, tự động tăng phiên bản & lưu lịch sử, tự động tách mục lục `Chương → Điều → Khoản → Điểm`. |
 | **Đã triển khai** | Giao diện soạn thảo Web IDE (CodeMirror, cây Outline điều hướng dòng, xem lịch sử phiên bản, nhật ký phản hồi chuẩn hóa). |
-| **Cần hoàn thiện (MVP)** | Thực thi chặt chẽ quyền chỉ đọc cho `VIEWER` trên mọi thao tác ghi văn bản và kích hoạt AI. |
-| **Cần hoàn thiện (MVP)** | Tính năng **Rà soát dự thảo bằng AI (1 lời gọi đơn)** ở backend và hiển thị kết quả trên bảng vấn đề (`PROBLEMS`) của giao diện IDE. |
+| **Đã triển khai (Tuần 14–15)** | Thực thi chặt chẽ quyền chỉ đọc cho `VIEWER` trên mọi thao tác ghi văn bản và kích hoạt AI. |
+| **Đã triển khai (Tuần 14–15)** | Tính năng **Rà soát dự thảo bằng AI (1 lời gọi đơn)** ở backend và hiển thị kết quả trên bảng vấn đề (`PROBLEMS`) của giao diện IDE. |
 | **Ngoài phạm vi (Out of Scope)** | OCR/đọc tệp PDF, lưu trữ file nhị phân dài hạn (R2), hàng đợi xử lý nền (Queues), RAG/Vector DB, điều phối đa nhà cung cấp AI, đồ thị quan hệ/BFS nhiều tầng, quản lý hành vi/chế tài xử phạt chi tiết, crawler `vbpl.vn`, cộng tác thời gian thực (CRDT), tư vấn pháp lý vụ việc cụ thể. |
 
 > **Giới hạn pháp lý:** LexIDE là công cụ hỗ trợ biên tập/tra cứu trong phạm vi môn học, **không thay thế** cơ sở dữ liệu văn bản pháp luật chính thức (`vbpl.vn`). Dữ liệu mẫu sử dụng trích đoạn ngắn từ văn bản công khai (như Nghị định giao thông đường bộ NĐ 100/2019/NĐ-CP, NĐ 168/2024/NĐ-CP) ghi rõ nguồn hoặc dữ liệu giả đánh dấu mẫu — không bịa số hiệu văn bản thật.
@@ -56,7 +56,7 @@ LexIDE hỗ trợ người dùng soạn thảo và đối chiếu văn bản quy
 | Xem chi tiết Workspace mà mình là thành viên | ✗ | ✓ | ✓ | ✓ |
 | Xóa mềm Workspace & thêm/đổi vai trò thành viên | ✗ | ✗ | ✗ | ✓ |
 | Xem danh sách, nội dung, mục lục & lịch sử phiên bản văn bản | ✗ | ✓ | ✓ | ✓ |
-| Tạo, nhập tệp (`.txt`/`.docx`), cập nhật, xóa mềm văn bản | ✗ | ✗ *(cần khóa)* | ✓ | ✓ |
+| Tạo, nhập tệp (`.txt`/`.docx`), cập nhật, xóa mềm văn bản | ✗ | ✗ | ✓ | ✓ |
 | Kích hoạt rà soát dự thảo bằng AI (1 lời gọi đơn) | ✗ | ✗ | ✓ | ✓ |
 
 ---
@@ -102,7 +102,7 @@ LexIDE hỗ trợ người dùng soạn thảo và đối chiếu văn bản quy
 
 ## 4. Yêu cầu Chức năng (Functional Requirements)
 
-> Trạng thái: `[ĐÃ TRIỂN KHAI]` = đã chạy hoàn chỉnh trên hệ thống; `[CẦN HOÀN THIỆN MVP]` = hạng mục còn lại cho mốc hoàn thiện môn học.
+> Trạng thái: `[ĐÃ TRIỂN KHAI]` = đã chạy hoàn chỉnh trên hệ thống; `[ĐÃ TRIỂN KHAI]` = hạng mục còn lại cho mốc hoàn thiện môn học.
 
 ### FR-01 — Trạng thái hệ thống & Khám phá dịch vụ `[ĐÃ TRIỂN KHAI]`
 - Cung cấp thông tin cơ bản của dịch vụ, kiểm tra sống (liveness), kiểm tra sẵn sàng hạ tầng lưu trữ/khóa ký (readiness) và công bố khóa công khai xác thực token.
@@ -111,9 +111,9 @@ LexIDE hỗ trợ người dùng soạn thảo và đối chiếu văn bản quy
 - Cho phép đăng ký tài khoản mới (hỗ trợ chống lặp thao tác khi gửi lại cùng yêu cầu), đăng nhập lấy cặp token truy cập/làm mới, làm mới phiên có cơ chế xoay vòng và phát hiện dùng lại token, đăng xuất thu hồi phiên, và xem hồ sơ cá nhân.
 - Lỗi đăng nhập luôn trả thông báo trung tính (không tiết lộ email có tồn tại hay không).
 
-### FR-03 — Quản lý Workspace & Phân quyền thành viên `[ĐÃ TRIỂN KHAI + CẦN HOÀN THIỆN MVP]`
+### FR-03 — Quản lý Workspace & Phân quyền thành viên `[ĐÃ TRIỂN KHAI]`
 - `[ĐÃ TRIỂN KHAI]` Tạo Workspace (người tạo là `OWNER`), liệt kê các Workspace người dùng tham gia (có phân trang), xem chi tiết Workspace, xóa mềm Workspace (`OWNER`), và thêm/cập nhật vai trò thành viên (`OWNER`, `EDITOR`, `VIEWER`) theo email.
-- `[CẦN HOÀN THIỆN MVP]` Khóa toàn bộ thao tác tạo/sửa/xóa/nhập văn bản và kích hoạt AI đối với thành viên mang vai trò `VIEWER`.
+- `[ĐÃ TRIỂN KHAI]` Khóa toàn bộ thao tác tạo/sửa/xóa/nhập văn bản và kích hoạt AI đối với thành viên mang vai trò `VIEWER`.
 
 ### FR-04 — Kho Văn bản Luật & Nhập tệp `[ĐÃ TRIỂN KHAI]`
 - Tạo văn bản mới (`CORPUS` hoặc `DRAFT`, hỗ trợ chống lặp thao tác), liệt kê văn bản trong Workspace với bộ lọc theo loại (`kind`), tìm kiếm từ khóa (`q` theo tiêu đề/số hiệu) và phân trang.
@@ -125,7 +125,7 @@ LexIDE hỗ trợ người dùng soạn thảo và đối chiếu văn bản quy
 - Xem danh sách lịch sử phiên bản của văn bản và truy xuất cây mục lục theo phiên bản chỉ định.
 - Trên giao diện Web IDE: mở nhiều tab văn bản, chỉnh sửa có đánh số dòng, lưu nhanh (`Ctrl+S`), bấm vào mục lục để nhảy tới đúng dòng tương ứng, xem danh sách phiên bản và nhật ký giao tiếp lỗi/thành công.
 
-### FR-06 — Rà soát Dự thảo bằng AI (1 lời gọi đơn — MVP) `[CẦN HOÀN THIỆN MVP]`
+### FR-06 — Rà soát Dự thảo bằng AI (1 lời gọi đơn — MVP) `[ĐÃ TRIỂN KHAI]`
 - **Đầu vào nghiệp vụ:**
   - Văn bản đích thuộc Workspace hiện tại (yêu cầu quyền `OWNER` hoặc `EDITOR`).
   - Tùy chọn: `instruction` (yêu cầu rà soát ngắn ≤ 500 ký tự, ví dụ "kiểm tra tính rõ ràng và mâu thuẫn mức phạt") và tối đa **1** văn bản nền `reference_document_id` thuộc cùng Workspace để đối chiếu (không được trùng với chính văn bản đang rà soát).
