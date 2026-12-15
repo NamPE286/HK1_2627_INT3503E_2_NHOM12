@@ -94,7 +94,7 @@ bun run dev:worker
 
 ## Deploy lên Cloudflare (2 Workers)
 
-1. Nạp `AI_API_KEY` (secret duy nhất của Worker; `AI_API_URL`, `AI_MODEL` đã cố định trong `wrangler.jsonc`), chạy migration lên D1 (`lexide-backend-db`) và deploy Backend Worker (`lexide-backend`):
+1. Nạp `AI_API_KEY` (khi deploy tay; CD tự lấy từ GitHub secret `AI_API_KEY`. `AI_API_URL`, `AI_MODEL` đã cố định trong `wrangler.jsonc`), chạy migration lên D1 (`lexide-backend-db`) và deploy Backend Worker (`lexide-backend`):
    ```bash
    cd project/backend
    npx wrangler secret put AI_API_KEY --config wrangler.jsonc
@@ -143,5 +143,6 @@ npx --yes newman run project/postman/lexide-backend.postman_collection.json \
 
 - **CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)): chạy trên mỗi PR và push vào `main` (`verify-two-workers`, `backend-ci`, `frontend-ci`).
 - **CD** ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)): tự động chạy sau khi CI trên `main` pass, thực hiện remote D1 migration, deploy 2 Workers và chạy `project/scripts/smoke-live.sh`.
-- Chỉ cần **1 GitHub Secret** trong **Settings → Secrets and variables → Actions** (wrangler tự lấy account từ token):
+- GitHub Secrets trong **Settings → Secrets and variables → Actions** (wrangler tự lấy account từ token):
   - `CLOUDFLARE_API_TOKEN` (quyền `Workers Scripts: Edit`, `D1: Edit`, `Workers KV Storage: Read`, `Account Settings: Read`)
+  - `AI_API_KEY` *(tùy chọn)*: Gemini API key; CD đẩy vào Worker bằng `wrangler secret put`. Thiếu thì AI review trả `503`.
