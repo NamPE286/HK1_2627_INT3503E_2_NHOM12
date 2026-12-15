@@ -44,6 +44,11 @@ jobs:
                     exit 1
                   fi
 
+            - name: Verify AI_API_KEY (fail before deploying an invalid key)
+              env:
+                  AI_API_KEY: ${{ secrets.AI_API_KEY }}
+              run: ./project/scripts/check-ai-key.sh
+
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version: latest
@@ -74,12 +79,7 @@ jobs:
               env:
                   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   AI_API_KEY: ${{ secrets.AI_API_KEY }}
-              run: |
-                  if [[ -z "${AI_API_KEY:-}" ]]; then
-                    echo "AI_API_KEY secret not set; AI review will return 503 AI_UNAVAILABLE."
-                  else
-                    printf '%s' "$AI_API_KEY" | npx wrangler secret put AI_API_KEY --config wrangler.jsonc
-                  fi
+              run: printf '%s' "$AI_API_KEY" | npx wrangler secret put AI_API_KEY --config wrangler.jsonc
 
             - name: Deploy Frontend Worker (lexide-frontend)
               working-directory: project/frontend
@@ -89,6 +89,7 @@ jobs:
 
             - name: Run live smoke tests
               env:
+                  REQUIRE_AI: "1" # AI review must return 200 in production
                   BACKEND_URL: ${{ vars.BACKEND_URL || 'https://lexide-backend.nampe.workers.dev' }}
                   FRONTEND_URL: ${{ vars.FRONTEND_URL || 'https://lexide-frontend.nampe.workers.dev' }}
               run: ./project/scripts/smoke-live.sh "$BACKEND_URL" "$FRONTEND_URL"

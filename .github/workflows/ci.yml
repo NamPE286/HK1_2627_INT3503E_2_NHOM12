@@ -15,6 +15,18 @@ permissions:
     contents: read
 
 jobs:
+    ai-key:
+        name: Verify AI_API_KEY
+        # Secrets are not exposed to fork PRs; check on pushes and same-repo PRs only.
+        if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - name: Check AI_API_KEY against the provider
+              env:
+                  AI_API_KEY: ${{ secrets.AI_API_KEY }}
+              run: ./project/scripts/check-ai-key.sh
+
     verify-two-workers:
         name: Verify 2-Worker Architecture
         runs-on: ubuntu-latest

@@ -231,6 +231,7 @@ if (normalAi.status === 200) {
     );
     console.log(`  AI Review: 200 OK (model=${aiBody.model}, issues=${aiBody.issues.length})`);
 } else if (normalAi.status === 503) {
+    if (process.env.REQUIRE_AI === "1") throw new Error(`AI review required (REQUIRE_AI=1) but got 503: ${normalAi.text}`);
     const aiErr = normalAi.json();
     assert(
         aiErr.code === "AI_UNAVAILABLE" && (normalAi.headers.get("content-type") ?? "").includes("application/problem+json"),
