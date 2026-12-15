@@ -97,13 +97,13 @@ Các giá trị không bí mật được hard code trong `wrangler.jsonc`: `AI_
 | 3 | CD dừng ở bước "Verify Cloudflare credentials" | Repo chưa có secret | Thêm `CLOUDFLARE_API_TOKEN` và `AI_API_KEY` |
 | 4 | Migrate D1 lỗi `code: 7403` | Token tạo từ mẫu "Edit Cloudflare Workers" thiếu quyền D1 | Thêm quyền **D1: Edit** cho token (giá trị token không đổi) |
 | 5 | Smoke test pass nhưng AI review trả `503` ("provider returned HTTP 404") | Google đã ngừng `gemini-2.5-flash` | Đổi `AI_MODEL` sang `gemini-3.5-flash-lite` (`8f223ce`) |
-| 6 | Sau khi đổi model, AI review vẫn `503` nhưng giờ là "HTTP 400" | Gemini từ chối key: gửi thử một key giả cũng nhận đúng 400 `Please pass a valid API key` | **Đang chờ:** set lại secret `AI_API_KEY` bằng một key Gemini hợp lệ lấy từ AI Studio |
+| 6 | Sau khi đổi model, AI review vẫn `503` nhưng giờ là "HTTP 400" | Gemini từ chối key: gửi thử một key giả cũng nhận đúng 400 `Please pass a valid API key` | Set lại `AI_API_KEY` hợp lệ; thêm `scripts/check-ai-key.sh` vào CI và CD để key sai làm pipeline fail ngay, smoke test bắt buộc AI review 200 (`b83f06c`) |
 
-Bằng chứng: ảnh 08 (`gh secret list`, `gh run list`, các bước CD).
+Bằng chứng: ảnh 08 (`gh secret list`, `gh run list`, các bước CD). Pipeline fail ngay khi `AI_API_KEY` thiếu hoặc bị Gemini từ chối (job `Verify AI_API_KEY` trong CI, bước tương ứng trong CD trước khi deploy).
 
-**Kết quả (15/12/2026):** push `8f223ce` lên `main` thì CI [run 49583859633] xanh, và CD [run 49584045063] **tự chạy theo `workflow_run` và thành công**: migrate D1, deploy 2 Worker, đẩy `AI_API_KEY`, smoke test production pass. Production đang chạy đúng `main`. Việc duy nhất còn mở là AI review (sự cố #6), và đó là việc cấu hình secret, không phải lỗi code.
+**Kết quả (15/12/2026):** push `8f223ce` lên `main` thì CI [run 49583859633] xanh, và CD [run 49584045063] **tự chạy theo `workflow_run` và thành công**: migrate D1, deploy 2 Worker, đẩy `AI_API_KEY`, smoke test production pass. Production đang chạy đúng `main`. Sau khi thay key: CI [run 49587844166] có job `Verify AI_API_KEY` xanh, CD [run 49588044650] deploy `b83f06c` và smoke test production báo **AI review 200** (model `gemini-3.5-flash-lite`).
 
-**Bài học riêng về CI/CD:** CI đỏ kéo dài làm CD "im lặng" không deploy, và không ai nhận ra vì production vẫn trả 200 với bản cũ. Smoke test cần phân biệt rõ "chưa cấu hình" với "nhà cung cấp lỗi", nếu không lỗi 404 của Gemini sẽ bị che dưới một dòng "503 expected".
+**Bài học riêng về CI/CD:** CI đỏ kéo dài làm CD "im lặng" không deploy, và không ai nhận ra vì production vẫn trả 200 với bản cũ. Smoke test từng coi `503` là "expected" nên che mất lỗi 404/400 của Gemini; giờ CI/CD kiểm key trực tiếp với nhà cung cấp và smoke test bắt buộc `200`.
 
 ## 7. So sánh yêu cầu ban đầu ↔ kết quả cuối
 

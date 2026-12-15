@@ -19,7 +19,7 @@
 
 ## 2. Việc chưa xong
 
-- AI review trên production còn trả `503`: Gemini từ chối `AI_API_KEY` hiện tại (HTTP 400). Cần set lại secret bằng key hợp lệ. CI/CD đã tự deploy thành công (`8f223ce`).
+- Không còn việc tồn đọng về triển khai: CI/CD tự deploy `b83f06c`, AI review production trả 200.
 - Rủi ro R2–R7 mới dừng ở khuyến nghị; v2 mới ở mức kế hoạch, chưa code.
 - Chưa có test UI tự động (Playwright).
 - Các issue #12, #15, #19, #22 đã có code nhưng vẫn mở trên GitHub.
@@ -32,7 +32,7 @@
 
 | Việc | Người phụ trách |
 |---|---|
-| Set lại `AI_API_KEY` hợp lệ, xác nhận AI review trả 200 trên production | Bùi Hùng Nam |
+| Xử lý rủi ro R2, R3, R7 trong SECURITY-REVIEW | Bùi Hùng Nam |
 | Xử lý R2 (giới hạn kích thước `content`) và R7 (security headers) | Bùi Hải Phương |
 | R3 (rút TTL access token, denylist `jti`) | `someRandomEdu` |
 | Playwright cho luồng login → sửa văn bản → AI review | Ngô Anh Tú |
