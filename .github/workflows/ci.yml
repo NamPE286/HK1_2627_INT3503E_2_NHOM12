@@ -41,8 +41,8 @@ jobs:
                   dbs = be.get("d1_databases", [])
                   assert len(dbs) == 1, f"Expected 1 D1 in backend, got {len(dbs)}"
                   db = dbs[0]
-                  assert db.get("binding") == "DB", f"Unexpected binding: {db.get(\"binding\")}"
-                  assert db.get("database_name") == "lexide-backend-db", f"Unexpected database_name: {db.get(\"database_name\")}"
+                  assert db.get("binding") == "DB", "Unexpected binding: %s" % db.get("binding")
+                  assert db.get("database_name") == "lexide-backend-db", "Unexpected database_name: %s" % db.get("database_name")
                   db_id = db.get("database_id", "")
                   assert db_id and db_id != "00000000-0000-0000-0000-000000000000", f"Invalid database_id: {db_id}"
 
