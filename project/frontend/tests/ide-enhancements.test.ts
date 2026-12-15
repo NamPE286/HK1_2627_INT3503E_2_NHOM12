@@ -35,7 +35,7 @@ beforeAll(async () => {
     IdeStoreCtor = storeMod.IdeStore;
     AiReviewBarComp = barMod.default;
     BottomPanelComp = panelMod.default;
-});
+}, 60_000); // Vite SSR cold start can exceed the 5 s default on CI runners
 
 afterEach(() => {
     globalThis.fetch = originalFetch;
