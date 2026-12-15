@@ -77,6 +77,12 @@ jobs:
               run: bun run typecheck
             - name: Lint OpenAPI 3.1 contract
               run: bun run contracts:lint
+            - name: Breaking-change gate (OpenAPI vs main)
+              if: github.event_name == 'pull_request'
+              run: |
+                  git fetch --depth=1 origin main
+                  git show FETCH_HEAD:project/backend/contracts/openapi.yaml > /tmp/base.yaml
+                  bun scripts/contract-diff.ts /tmp/base.yaml contracts/openapi.yaml
             - name: Run unit, contract, and MVC boundary tests
               run: bun run test
             - name: Run local Wrangler D1 E2E

@@ -4,6 +4,7 @@
     "type": "module",
     "scripts": {
         "contracts:lint": "cd contracts && npx --yes @redocly/cli lint --config redocly.yaml openapi.yaml",
+        "contracts:diff": "bun scripts/contract-diff.ts",
         "db:migrate": "./scripts/migrate-local.sh",
         "db:seed": "./scripts/seed-local.sh",
         "db:reset": "rm -rf .wrangler/state && ./scripts/migrate-local.sh && ./scripts/seed-local.sh",
