@@ -21,6 +21,33 @@
           "}"
         ]
       }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const backendUrl = pm.variables.get(\"base_url\").replace(/\\/+$/, \"\");",
+          "const requestUrl = pm.variables.replaceIn(pm.request.url.toString());",
+          "const isBackend = requestUrl === backendUrl || requestUrl.startsWith(backendUrl + \"/\");",
+          "if (isBackend && pm.response.code >= 400 && pm.response.code <= 599) {",
+          "    pm.test(\"Backend error follows Problem Details\", () => {",
+          "        pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/problem\\+json(?:;|$)/i);",
+          "        const problem = pm.response.json();",
+          "        pm.expect(problem.status).to.eql(pm.response.code);",
+          "        pm.expect(problem.code).to.be.a(\"string\").and.match(/^[A-Z][A-Z0-9_]*$/);",
+          "        const correlationId = pm.response.headers.get(\"X-Correlation-Id\");",
+          "        pm.expect(correlationId).to.be.a(\"string\").and.not.empty;",
+          "        pm.expect(problem.correlation_id).to.eql(correlationId);",
+          "    });",
+          "    if (pm.response.code === 401) {",
+          "        pm.test(\"Backend 401 advertises Bearer authentication\", () => {",
+          "            pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.eql(\"Bearer\");",
+          "        });",
+          "    }",
+          "}"
+        ]
+      }
     }
   ],
   "variable": [
