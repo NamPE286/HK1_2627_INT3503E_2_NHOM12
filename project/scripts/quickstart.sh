@@ -5,7 +5,7 @@ set -euo pipefail
 B="${1:-http://localhost:8080}"; E="dev$RANDOM@example.com"; H=(-H "Content-Type: application/json")
 call() { local m=$1 p=$2; shift 2; echo -e "\n\033[1;36m\$ $m $p\033[0m" >&2
     curl -s -w '\n%{http_code}' -X "$m" "$B$p" "${H[@]}" "$@" | { read -rd '' r || true; echo "HTTP ${r##*$'\n'}" >&2; echo "${r%$'\n'*}"; }; }
-show() { jq -C "${1:-.}" >&2; }
+show() { jq -cC "${1:-.}" >&2; }
 
 call GET /healthz | show
 call POST /api/v1/auth/register -H "Idempotency-Key: $(uuidgen)" -d "{\"email\":\"$E\",\"password\":\"Password123!\",\"full_name\":\"Dev Quickstart\"}" | show '{id,email}'

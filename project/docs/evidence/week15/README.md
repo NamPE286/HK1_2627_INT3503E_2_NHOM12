@@ -7,5 +7,7 @@
 | ![](./03-terminal-e2e-newman.jpg) | `./scripts/run-local-evidence.sh` | Newman 24/24 request, 46/46 assertion, audit log sạch |
 | ![](./04-terminal-load-matrix.jpg) | `./scripts/load/run-load.sh` | Ma trận read/write/mixed/list/login + burst 429 |
 | ![](./05-terminal-list-before-after.jpg) | `./scripts/load/run-load.sh compare` | `GET /documents`: 19 → 497 req/s, p50 2558 → 99 ms |
+| ![](./06-terminal-quickstart.jpg) | `./scripts/quickstart.sh` | Workflow tích hợp 12 request (401 → login → workspace → dự thảo v1→v2 → list/outline/versions → refresh) trong 0,18 s |
+| ![](./07-terminal-contract-diff-v2.jpg) | `bun run contracts:diff … [--demo-v2]` | Tuần 15 không có breaking change (exit 0); kịch bản v2 bỏ `Document.content` → BREAKING (exit 1); consumer `ide.svelte.ts` đọc `doc.content` |
 
 File dữ liệu thô: `*-tests.txt`, `security-junit.xml`, `perf-results.jsonl` (sau khi sửa), `perf-before-fix.{jsonl,log}` (trước khi sửa).

@@ -23,7 +23,7 @@
 
 | Nhóm | Chỉ số | Cách đo |
 |---|---|---|
-| Adoption | Time-to-first-call < 10 phút (đăng ký → tạo dự thảo đầu tiên) | Chạy `scripts/quickstart.sh`: cả luồng 12 request hoàn tất dưới 5 giây |
+| Adoption | Time-to-first-call < 10 phút (đăng ký → tạo dự thảo đầu tiên) | Chạy `scripts/quickstart.sh`: cả luồng 12 request hoàn tất trong 0,18 giây trên máy local |
 | Adoption | Số workspace hoạt động hằng tuần, số dự thảo hoặc phiên bản tạo mới | Log `request completed` theo `workspace_id` |
 | Chất lượng | Tỷ lệ 5xx < 0,1%; p95 đọc văn bản < 300 ms | Workers Analytics (mốc local: p95 124 ms ở 50 VU, 0% lỗi) |
 | DX | 100% lỗi theo RFC 9457 và có `X-Correlation-Id`; 0 breaking change ngoài lịch | Newman audit, `contract-diff.ts` trong CI |
