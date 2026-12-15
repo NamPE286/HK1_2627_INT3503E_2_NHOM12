@@ -1,7 +1,7 @@
 # 09 — Versioning & vòng đời API
 
 ## 09.1 Chiến lược (MUST)
-- **URI path versioning**: `/api/v1/...` (dễ thấy, dễ cache, phù hợp browser client). Lý do: `docs/adr/0002-versioning.md`.
+- **URI path versioning**: `/api/v1/...` (dễ thấy, dễ cache, phù hợp browser client). Lý do & kế hoạch: `docs/LIFECYCLE-PLAN.md`.
 - Contract có `info.version` dạng semver (`1.3.0`); chỉ **major** xuất hiện trên URL.
 
 ## 09.2 Thay đổi nào được phép trong cùng major (backward compatible)
@@ -20,9 +20,9 @@ thêm error code mới (client xử lý `default`).
 - 4 pha: **Plan → Pilot → Migrate → Sunset**; đo adoption bằng header `X-Api-Version-Served` + log theo version.
 - Sau sunset: trả `410 Gone` problem+json kèm link migration guide; giữ code v1 trong archive.
 
-## 09.4 Kịch bản v1 → v2 dự kiến (tuần 15)
-Xem `docs/08-versioning-lifecycle.md`: tách `fine_min_vnd`/`fine_max_vnd` thành object `fine: {min, max, currency}`
-và đổi `points_deducted` thành `point_deduction: {applicability, points}` — breaking ⇒ `/api/v2/sanction-rules`.
+## 09.4 Kịch bản v1 → v2 (tuần 15)
+Xem `docs/LIFECYCLE-PLAN.md`: tách `content` khỏi `GET /documents/{id}` sang `GET /api/v2/documents/{id}/content`
+(breaking ⇒ `/api/v2`). Cổng CI `backend/scripts/contract-diff.ts` chặn breaking change trong cùng major.
 
 ## 09.5 Changelog (MUST)
-- `docs/api/CHANGELOG.md` ghi mọi thay đổi contract (Added / Changed / Deprecated / Removed) theo version.
+- `project/CHANGELOG.md` ghi mọi thay đổi contract (Added / Changed / Deprecated / Removed) theo version.
