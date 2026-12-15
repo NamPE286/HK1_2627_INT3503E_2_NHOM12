@@ -10,7 +10,7 @@ Chạy lại:
 ./project/scripts/test-report.sh security
 ```
 
-Bằng chứng: `docs/evidence/week15/security-tests.txt`, ảnh `docs/evidence/week15/*-security-*.png`.
+Bằng chứng: `docs/evidence/week15/security-tests.txt`, ảnh `docs/evidence/week15/02-terminal-security-suite.jpg`.
 
 ---
 
@@ -45,7 +45,6 @@ Kịch bản tấn công đã minh hoạ (đều **bị chặn**):
 | A2 | Bob gửi `X-Workspace-Id` = workspace của Alice để đọc/sửa/xoá document | 403 `FORBIDDEN` ×3 |
 | A3 | Bob dùng **workspace của chính mình** + `documentId` của Alice (IDOR kinh điển) | 404 `DOCUMENT_NOT_FOUND` ×3; nội dung của Alice không đổi |
 | A4 | VIEWER tạo/sửa/xoá document, gọi AI review, xoá workspace | 403 `FORBIDDEN` ×5; đọc vẫn 200 |
-
 | A5 | Hai PUT song song trên cùng version (lost update) | 1×200, 1×409 `EDIT_CONFLICT`; lịch sử đúng version 1, 2 |
 
 > A3 trả **404** thay vì 403 là có chủ đích: không tiết lộ rằng ID đó tồn tại ở tenant khác.
