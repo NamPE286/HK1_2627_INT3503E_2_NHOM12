@@ -9,5 +9,6 @@
 | ![](./05-terminal-list-before-after.jpg) | `./scripts/load/run-load.sh compare` | `GET /documents`: 19 → 497 req/s, p50 2558 → 99 ms |
 | ![](./06-terminal-quickstart.jpg) | `./scripts/quickstart.sh` | Workflow tích hợp 12 request (401 → login → workspace → dự thảo v1→v2 → list/outline/versions → refresh) trong 0,18 s |
 | ![](./07-terminal-contract-diff-v2.jpg) | `bun run contracts:diff … [--demo-v2]` | Tuần 15 không có breaking change (exit 0); kịch bản v2 bỏ `Document.content` → BREAKING (exit 1); consumer `ide.svelte.ts` đọc `doc.content` |
+| ![](./08-terminal-cicd.jpg) | `gh secret list` · `gh run list` · `gh run view` | Chỉ 2 secret; CI xanh → CD tự chạy (`workflow_run`): migrate D1, deploy 2 Worker, đẩy AI_API_KEY, smoke test production pass |
 
 File dữ liệu thô: `*-tests.txt`, `security-junit.xml`, `perf-results.jsonl` (sau khi sửa), `perf-before-fix.{jsonl,log}` (trước khi sửa).

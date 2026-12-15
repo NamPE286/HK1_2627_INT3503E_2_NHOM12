@@ -13,12 +13,13 @@
 | Lỗi phát hiện khi chạy tải | `PUT` đồng thời gây 500 → sửa thành 409 `EDIT_CONFLICT` | `04bb05d` |
 | Lifecycle plan v1 → v2 | Kịch bản tách `content`, kế hoạch deprecation 4 pha, cổng CI phát hiện breaking change | [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md), `25fd0d4`, ảnh 07 |
 | API docs và quickstart | Hướng dẫn API theo hướng sản phẩm, ví dụ request/response thật, `quickstart.sh`, Redoc HTML | [`API-GUIDE.md`](./API-GUIDE.md), ảnh 06 |
+| Setup CI/CD | CI 3 job xanh; CD tự deploy lên Cloudflare (migrate D1, 2 Worker, smoke test); chỉ cần 2 secret | `.github/workflows/`, CD run 49584045063 |
 | Final release | CHANGELOG, hướng dẫn cài đặt, tag `v1.0.0` | [`CHANGELOG.md`](../CHANGELOG.md), README |
 | Báo cáo cuối kỳ và slide | Tổng kết, bài học, đóng góp, kịch bản demo, câu hỏi dự kiến; 11 slide | `FINAL-REPORT.md` (bản Word: `docs/LexIDE-Week15-Report.docx`), `docs/slides/LexIDE-Week15.pptx` |
 
 ## 2. Việc chưa xong
 
-- Bản sửa của tuần 15 **chưa deploy lên production**: CD chỉ chạy sau khi nhánh `claude/week-15-deployment-plan-8da6ee` được merge vào `main`.
+- AI review trên production còn trả `503`: Gemini từ chối `AI_API_KEY` hiện tại (HTTP 400). Cần set lại secret bằng key hợp lệ. CI/CD đã tự deploy thành công (`8f223ce`).
 - Rủi ro R2–R7 mới dừng ở khuyến nghị; v2 mới ở mức kế hoạch, chưa code.
 - Chưa có test UI tự động (Playwright).
 - Các issue #12, #15, #19, #22 đã có code nhưng vẫn mở trên GitHub.
@@ -31,7 +32,7 @@
 
 | Việc | Người phụ trách |
 |---|---|
-| Merge PR tuần 15 → CD deploy → chạy smoke test live → push tag `v1.0.0` | Bùi Hùng Nam |
+| Set lại `AI_API_KEY` hợp lệ, xác nhận AI review trả 200 trên production | Bùi Hùng Nam |
 | Xử lý R2 (giới hạn kích thước `content`) và R7 (security headers) | Bùi Hải Phương |
 | R3 (rút TTL access token, denylist `jti`) | `someRandomEdu` |
 | Playwright cho luồng login → sửa văn bản → AI review | Ngô Anh Tú |

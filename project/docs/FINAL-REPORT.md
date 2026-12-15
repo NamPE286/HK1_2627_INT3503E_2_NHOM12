@@ -7,7 +7,7 @@
 | Repository | https://github.com/NamPE286/HK1_2627_INT3503E_2_NHOM12 (thư mục `project/`) |
 | Live | Frontend `https://lexide-frontend.nampe.workers.dev` · API `https://lexide-backend.nampe.workers.dev` |
 | OpenAPI | [`backend/contracts/openapi.yaml`](../backend/contracts/openapi.yaml) · HTML: [`docs/api/index.html`](./api/index.html) |
-| Bằng chứng | [`docs/evidence/week15/`](./evidence/week15/README.md): 7 ảnh Terminal.app thật cùng log, JUnit và JSONL thô |
+| Bằng chứng | [`docs/evidence/week15/`](./evidence/week15/README.md): 8 ảnh Terminal.app thật cùng log, JUnit và JSONL thô |
 
 > **Tóm tắt một câu:** LexIDE là API quản lý, soạn thảo và rà soát văn bản luật (23 operation) chạy trên Cloudflare Workers, gồm 64 test backend với 97,7% coverage, 10 kịch bản tấn công đều bị chặn, và load test với 0% lỗi. Load test phát hiện và giúp sửa 2 lỗi thật: tăng thông lượng ×26 và loại bỏ lỗi 500 khi sửa đồng thời. Kế hoạch v1 → v2 có cổng CI tự động chặn breaking change.
 
@@ -66,7 +66,46 @@
 - **Quickstart:** `scripts/quickstart.sh` chạy 12 request trong **0,18 giây** (ảnh 06). Tài liệu có hướng dẫn xác thực, bảng quyền theo vai trò, ví dụ request/response thật, quy ước lỗi, rate limit và phân trang.
 - **Hướng phát triển:** v2 kèm ETag, webhook, API key cho server-to-server, SDK sinh từ OpenAPI; mô hình cung cấp Free / Team / Enterprise.
 
-## 6. So sánh yêu cầu ban đầu ↔ kết quả cuối
+## 6. Setup CI/CD (GitHub Actions → Cloudflare)
+
+**Pipeline** (`.github/workflows/ci.yml`, `cd.yml`):
+
+```text
+PR / push main ──► CI (3 job song song)
+   ├─ verify-two-workers : đúng 2 wrangler.jsonc, 1 D1 duy nhất
+   ├─ backend-ci          : typecheck · OpenAPI lint · breaking-change gate (PR) · bun test · E2E wrangler · deploy --dry-run
+   └─ frontend-ci         : typecheck · bun test · build
+CI xanh trên main ──► CD (workflow_run, hoặc chạy tay bằng workflow_dispatch)
+   kiểm tra token → bun install → migrate D1 remote → deploy backend → đẩy AI_API_KEY → deploy frontend → smoke-live.sh → summary
+```
+
+**Secret: chỉ 2 cái, đều nằm trong GitHub Actions secrets**
+
+| Secret | Dùng ở đâu | Ghi chú |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | Mọi bước wrangler trong CD | Quyền: Workers Scripts Edit, **D1 Edit**, Workers KV Storage Read, Account Settings Read. Wrangler tự lấy account ID từ token, không cần secret riêng. |
+| `AI_API_KEY` | CD đẩy vào Worker bằng `wrangler secret put` (qua stdin) | Không bắt buộc: nếu thiếu, AI review trả `503`, các chức năng khác vẫn chạy. |
+
+Các giá trị không bí mật được hard code trong `wrangler.jsonc`: `AI_API_URL` (endpoint Gemini dạng OpenAI-compatible), `AI_MODEL`, ID của D1/KV, URL frontend.
+
+**Các sự cố gặp khi dựng pipeline và cách xử lý** (mỗi dòng đều có commit hoặc run làm bằng chứng):
+
+| # | Triệu chứng | Nguyên nhân | Xử lý |
+|---|---|---|---|
+| 1 | CI trên `main` đỏ liên tục từ tuần 14 (`b686a89`), nên CD không bao giờ chạy | Script Python nhúng trong YAML có `\"` bên trong f-string, gây `SyntaxError` | Viết lại dòng assert (`a115aa9`) |
+| 2 | Frontend CI fail ngẫu nhiên | Vite SSR khởi động chậm hơn timeout 5 giây của `beforeAll` trên runner | Nâng timeout lên 60 giây; CI xanh từ `ff1b7fd` |
+| 3 | CD dừng ở bước "Verify Cloudflare credentials" | Repo chưa có secret | Thêm `CLOUDFLARE_API_TOKEN` và `AI_API_KEY` |
+| 4 | Migrate D1 lỗi `code: 7403` | Token tạo từ mẫu "Edit Cloudflare Workers" thiếu quyền D1 | Thêm quyền **D1: Edit** cho token (giá trị token không đổi) |
+| 5 | Smoke test pass nhưng AI review trả `503` ("provider returned HTTP 404") | Google đã ngừng `gemini-2.5-flash` | Đổi `AI_MODEL` sang `gemini-3.5-flash-lite` (`8f223ce`) |
+| 6 | Sau khi đổi model, AI review vẫn `503` nhưng giờ là "HTTP 400" | Gemini từ chối key: gửi thử một key giả cũng nhận đúng 400 `Please pass a valid API key` | **Đang chờ:** set lại secret `AI_API_KEY` bằng một key Gemini hợp lệ lấy từ AI Studio |
+
+Bằng chứng: ảnh 08 (`gh secret list`, `gh run list`, các bước CD).
+
+**Kết quả (15/12/2026):** push `8f223ce` lên `main` thì CI [run 49583859633] xanh, và CD [run 49584045063] **tự chạy theo `workflow_run` và thành công**: migrate D1, deploy 2 Worker, đẩy `AI_API_KEY`, smoke test production pass. Production đang chạy đúng `main`. Việc duy nhất còn mở là AI review (sự cố #6), và đó là việc cấu hình secret, không phải lỗi code.
+
+**Bài học riêng về CI/CD:** CI đỏ kéo dài làm CD "im lặng" không deploy, và không ai nhận ra vì production vẫn trả 200 với bản cũ. Smoke test cần phân biệt rõ "chưa cấu hình" với "nhà cung cấp lỗi", nếu không lỗi 404 của Gemini sẽ bị che dưới một dòng "503 expected".
+
+## 7. So sánh yêu cầu ban đầu ↔ kết quả cuối
 
 | Yêu cầu (SRS) | Kết quả `v1.0.0` |
 |---|---|
@@ -82,7 +121,7 @@
 
 **Hạn chế còn lại:** rủi ro R2–R7; chưa có test UI (Playwright); số liệu hiệu năng đo trên máy local nên chỉ dùng để so sánh trước/sau; v2 mới ở mức kế hoạch; chưa hỗ trợ cộng tác real-time, OCR/PDF hay tách cấp `Mục` ([`LIMITATIONS.md`](./LIMITATIONS.md)).
 
-## 7. Lịch sử thay đổi quan trọng & Git
+## 8. Lịch sử thay đổi quan trọng & Git
 
 | Mốc | Nội dung | Bằng chứng |
 |---|---|---|
@@ -105,7 +144,7 @@
 
 > Số dòng có cả file sinh tự động (lockfile, HTML Redoc, bundle) nên chỉ mang tính tham khảo. Số commit và PR phản ánh đóng góp sát hơn.
 
-## 8. Bài học
+## 9. Bài học
 
 1. **Đo trước, tối ưu sau.** Cả 2 lỗi lớn nhất (`SELECT *`, race khi `PUT`) không bị unit test phát hiện mà chỉ lộ ra dưới tải đồng thời. Load test vừa là công cụ đo hiệu năng, vừa là công cụ tìm bug.
 2. **Test phải mô phỏng đúng hạ tầng.** Mock D1 ban đầu không chạy `batch` trong transaction nên che mất race condition. Sửa mock cho giống D1 thật (`c6dd08e`) thì test mới tái hiện được lỗi.
@@ -126,7 +165,8 @@
 | 8–11 | **Performance live:** trước/sau khi sửa `SELECT *`, lỗi 409 khi sửa đồng thời | `DURATION=10 scripts/load/run-load.sh compare` (~1 phút) hoặc ảnh 04, 05 |
 | 11–13 | **Thay đổi API ảnh hưởng consumer:** v1 → v2 | `bun run contracts:diff … --demo-v2` (ảnh 07): exit 1, chỉ ra `ide.svelte.ts:231` |
 | 13–14 | Quickstart / DX | `scripts/quickstart.sh` (ảnh 06), mở `docs/api/index.html` |
-| 14–15 | Tổng kết, hạn chế, đóng góp | Slide 10–11 |
+| 14 | Setup CI/CD | Slide 11, ảnh 08; mở tab GitHub Actions run 49584045063 |
+| 14–15 | Tổng kết, hạn chế, đóng góp | Slide 12 |
 
 **Phương án dự phòng:** nếu mất mạng thì chạy toàn bộ trên local (không cần Internet). Nếu AI lỗi, trình bày việc API trả `503` mà các chức năng khác vẫn chạy (đây chính là một tính năng). Nếu máy chậm, dùng 7 ảnh trong `docs/evidence/week15/`.
 
@@ -142,5 +182,6 @@
 | JWT bị lộ thì làm gì? | Access token có TTL 1 giờ (R3). Refresh token bị thu hồi khi logout hoặc khi phát hiện dùng lại. Đề xuất rút TTL xuống 15 phút hoặc dùng denylist `jti`. | someRandomEdu |
 | Phân trang cursor khác offset thế nào? | Keyset `(updated_at, id)`: ổn định khi có bản ghi mới chen vào, không phải quét bỏ qua các dòng trước. | Sơn |
 | Khi nào bắt buộc lên v2? | Khi xoá hoặc đổi tên field, đổi kiểu, chuyển optional thành required, siết validation; CI `contract-diff.ts` tự phát hiện. | Sơn / Nam |
+| CI/CD cần những secret nào? | Chỉ 2: `CLOUDFLARE_API_TOKEN` (wrangler tự suy account từ token) và `AI_API_KEY` (CD đẩy vào Worker). Mọi giá trị không bí mật đều hard code trong `wrangler.jsonc`. | Nam |
 | Contract test làm gì? | Ajv đối chiếu response thật với schema trong `openapi.yaml`; 22 response trên 18 operation. | Tú |
 | Vì sao bỏ kiến trúc 3 Worker? | Service Bindings và Queues làm tăng độ phức tạp deploy và debug mà chưa có nhu cầu scale độc lập; Modular Monolith vẫn giữ ranh giới module và MVC được test tự động. | Cả nhóm |
