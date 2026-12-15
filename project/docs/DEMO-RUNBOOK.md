@@ -177,7 +177,7 @@ cd project/backend
 # Bắt buộc (secret — nhập giá trị khi Wrangler hỏi):
 npx wrangler secret put AI_API_KEY --config wrangler.jsonc
 
-# AI_API_URL (Gemini OpenAI-compat) và AI_MODEL (gemini-2.5-flash) đã cố định trong wrangler.jsonc → vars.
+# AI_API_URL (Gemini OpenAI-compat) và AI_MODEL (gemini-3.5-flash-lite) đã cố định trong wrangler.jsonc → vars.
 ```
 
 ### 3. Áp dụng D1 migrations & Deploy 2 Workers
