@@ -5,7 +5,9 @@ export function createTestD1(migrationSql: string): D1Database {
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec(migrationSql);
 
-    const makeStmt = (sql: string, params: unknown[] = []): D1PreparedStatement => ({
+    const sqlOf = new WeakMap<D1PreparedStatement, { sql: string; params: unknown[] }>();
+    const makeStmt = (sql: string, params: unknown[] = []): D1PreparedStatement => {
+        const stmt: D1PreparedStatement = {
         bind(...values: unknown[]) {
             return makeStmt(sql, values);
         },
@@ -27,16 +29,20 @@ export function createTestD1(migrationSql: string): D1Database {
         async raw() {
             return [] as never;
         },
-    });
+        } as D1PreparedStatement;
+        sqlOf.set(stmt, { sql, params });
+        return stmt;
+    };
 
     return {
         prepare: (sql: string) => makeStmt(sql),
         async batch<T = unknown>(stmts: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-            const out: D1Result<T>[] = [];
-            for (const stmt of stmts) {
-                out.push((await stmt.run()) as D1Result<T>);
-            }
-            return out;
+            // Like real D1, a batch is one implicit transaction: any failing statement rolls back all of them.
+            return db.transaction(() => stmts.map((stmt) => {
+                const { sql, params } = sqlOf.get(stmt)!;
+                db.query(sql).run(...(params as never[]));
+                return { success: true, meta: {} } as D1Result<T>;
+            }))();
         },
         async dump() {
             return new ArrayBuffer(0);
