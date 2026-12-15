@@ -118,20 +118,47 @@ export async function findDocumentById(
         .first<DocumentRow>();
 }
 
+/** Another request already wrote this document version (concurrent PUT on the same document). */
+export class DocumentVersionConflictError extends Error {
+    constructor() {
+        super("Document was modified by another request.");
+        this.name = "DocumentVersionConflictError";
+    }
+}
+
+/**
+ * Optimistic concurrency: the UPDATE only applies when the stored version is still the one we read,
+ * and (document_id, version) is the PRIMARY KEY of document_versions. If a concurrent request already
+ * produced `updated.version`, the INSERT violates that key, D1 rolls back the whole batch and we surface
+ * a typed conflict instead of an unhandled 500.
+ */
 export async function updateDocumentWithVersion(
     db: D1Database,
     updated: DocumentRow,
     changeNote: string | null,
 ): Promise<DocumentRow> {
+    try {
+        await runUpdateBatch(db, updated, changeNote);
+    } catch (error) {
+        if (error instanceof Error && /UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(error.message)) {
+            throw new DocumentVersionConflictError();
+        }
+        throw error;
+    }
+    return updated;
+}
+
+async function runUpdateBatch(db: D1Database, updated: DocumentRow, changeNote: string | null): Promise<void> {
     await db.batch([
         db.prepare(
             `UPDATE documents SET title = ?, kind = ?, doc_number = ?, doc_type = ?, issuing_body = ?,
              version = ?, content = ?, content_hash = ?, article_count = ?, clause_count = ?,
-             point_count = ?, outline_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?`,
+             point_count = ?, outline_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND version = ?`,
         ).bind(
             updated.title, updated.kind, updated.doc_number, updated.doc_type, updated.issuing_body,
             updated.version, updated.content, updated.content_hash, updated.article_count, updated.clause_count,
             updated.point_count, updated.outline_json, updated.updated_at, updated.id, updated.workspace_id,
+            updated.version - 1,
         ),
         db.prepare(
             `INSERT INTO document_versions (
@@ -143,8 +170,6 @@ export async function updateDocumentWithVersion(
             updated.clause_count, updated.point_count, updated.outline_json, changeNote, updated.updated_at,
         ),
     ]);
-
-    return updated;
 }
 
 export async function softDeleteDocument(

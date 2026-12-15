@@ -961,6 +961,8 @@ paths:
                     $ref: "#/components/responses/Forbidden"
                 "404":
                     $ref: "#/components/responses/NotFound"
+                "409":
+                    $ref: "#/components/responses/Conflict"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -1381,7 +1383,7 @@ components:
                         correlation_id: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
                         code: DOCUMENT_NOT_FOUND
         Conflict:
-            description: Resource uniqueness conflict or Idempotency-Key reused with a different payload (RFC 9457).
+            description: Resource uniqueness conflict, Idempotency-Key reused with a different payload, or concurrent edit of the same document version (`EDIT_CONFLICT`) (RFC 9457).
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"

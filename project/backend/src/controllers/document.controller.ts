@@ -7,6 +7,7 @@ import { sha256Hex } from "../lib/hash";
 import { parseVietnameseOutline } from "../lib/outline";
 import {
     createDocumentWithVersion,
+    DocumentVersionConflictError,
     findDocumentById,
     findDocumentVersionOutline,
     listDocuments,
@@ -207,7 +208,20 @@ export const DocumentController = {
             updated_at: now,
         };
 
-        await updateDocumentWithVersion(c.env.DB, updated, body.change_note ?? null);
+        try {
+            await updateDocumentWithVersion(c.env.DB, updated, body.change_note ?? null);
+        } catch (error) {
+            if (error instanceof DocumentVersionConflictError) {
+                return problemResponse(
+                    c,
+                    409,
+                    "edit-conflict",
+                    "Conflict",
+                    `Document version ${existing.version} was modified by another request. Reload and retry.`,
+                );
+            }
+            throw error;
+        }
         return renderDocument(c, updated, 200);
     },
 

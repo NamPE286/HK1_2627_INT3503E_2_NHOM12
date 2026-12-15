@@ -220,6 +220,31 @@ describe("S2 Authorization — cross-user / cross-tenant access (IDOR)", () => {
     });
 });
 
+describe("S2b Concurrency — lost-update protection", () => {
+    test("two concurrent PUTs on the same version: one 200, one 409 EDIT_CONFLICT, history stays consistent", async () => {
+        const { api } = harness();
+        const alice = await login(api, "alice@sec.test");
+        const ws = await newWorkspace(api, alice.auth);
+        const doc = await newDocument(api, alice.auth, ws);
+        const h = { authorization: alice.auth, "x-workspace-id": ws };
+        const [a, b] = await Promise.all([
+            api(`/api/v1/documents/${doc}`, json("PUT", { content: "Điều 1. Bản của A" }, h)),
+            api(`/api/v1/documents/${doc}`, json("PUT", { content: "Điều 1. Bản của B" }, h)),
+        ]);
+        expect([a.status, b.status].sort()).toEqual([200, 409]);
+        const loser = a.status === 409 ? a : b;
+        const winner = a.status === 200 ? a : b;
+        await expectProblem(loser, 409, "EDIT_CONFLICT");
+        const winnerBody = (await winner.json()) as { version: number; content: string };
+        expect(winnerBody.version).toBe(2);
+        // Stored document = winner's content; exactly versions 1 and 2 exist.
+        const stored = (await (await api(`/api/v1/documents/${doc}`, { headers: h })).json()) as { version: number; content: string };
+        expect(stored).toMatchObject({ version: 2, content: winnerBody.content });
+        const versions = (await (await api(`/api/v1/documents/${doc}/versions`, { headers: h })).json()) as { items: { version: number }[] };
+        expect(versions.items.map((v) => v.version).sort()).toEqual([1, 2]);
+    });
+});
+
 describe("S3 Input validation", () => {
     test("malformed ids, unknown fields and bad JSON are rejected with 400 (never 500)", async () => {
         const { api } = harness();
