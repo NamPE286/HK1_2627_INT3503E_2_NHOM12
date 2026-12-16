@@ -32,6 +32,8 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v4
+            - name: Check versions match (package.json ×3, OpenAPI, CHANGELOG)
+              run: ./project/scripts/check-version.sh
             - name: Assert only 2 wrangler.jsonc files exist
               run: |
                   FOUND="$(find project -name "wrangler.*" -not -path "*/node_modules/*" | sort)"

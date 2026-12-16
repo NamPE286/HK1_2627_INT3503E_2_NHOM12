@@ -3,6 +3,7 @@
 ## 09.1 Chiến lược (MUST)
 - **URI path versioning**: `/api/v1/...` (dễ thấy, dễ cache, phù hợp browser client). Lý do & kế hoạch: `docs/LIFECYCLE-PLAN.md`.
 - Contract có `info.version` dạng semver (`1.3.0`); chỉ **major** xuất hiện trên URL.
+- Một số version duy nhất cho cả bản phát hành: `version` trong `package.json` (root, backend, frontend), `info.version` và mục mới nhất của `CHANGELOG.md` phải trùng nhau. CI kiểm bằng `scripts/check-version.sh`.
 
 ## 09.2 Thay đổi nào được phép trong cùng major (backward compatible)
 ✓ Thêm endpoint mới · thêm field **optional** trong request · thêm field trong response · thêm giá trị filter/sort mới ·
