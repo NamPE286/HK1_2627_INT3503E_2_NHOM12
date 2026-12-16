@@ -189,6 +189,9 @@ export async function requestAiLegalReview(
     }
 
     if (!response.ok) {
+        // Log the provider's reason (never the key) so 400/503 causes such as region blocks are diagnosable.
+        const reason = (await response.text().catch(() => "")).slice(0, 300);
+        console.log(JSON.stringify({ level: "warn", service: "lexide-backend", msg: "ai provider error", status: response.status, reason }));
         throw new AiUnavailableError(`AI review provider returned HTTP ${response.status}.`);
     }
 
