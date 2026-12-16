@@ -220,11 +220,13 @@ assert(
     `Self-reference ai-review expected 422 INVALID_REFERENCE_DOCUMENT, got ${selfRefAi.status}: ${selfRefAi.text}`,
 );
 
-const normalAi = await api(`/api/v1/documents/${draftId}/ai-review`, {
-    method: "POST",
-    headers: ownerWsHeaders,
-    body: { reference_document_id: corpusId, instruction: "Kiểm tra nhanh cấu trúc và câu chữ." },
-});
+// The LLM provider can be briefly overloaded (HTTP 503): retry up to 3 times before judging.
+let normalAi = await api(`/api/v1/documents/${draftId}/ai-review`, { method: "POST", headers: ownerWsHeaders, body: { reference_document_id: corpusId, instruction: "Kiểm tra nhanh cấu trúc và câu chữ." } });
+for (let attempt = 2; normalAi.status === 503 && attempt <= 3; attempt++) {
+    console.log(`  AI Review: 503 (${normalAi.json().detail}), retry ${attempt}/3 in ${attempt * 5}s`);
+    await Bun.sleep(attempt * 5000);
+    normalAi = await api(`/api/v1/documents/${draftId}/ai-review`, { method: "POST", headers: ownerWsHeaders, body: { reference_document_id: corpusId, instruction: "Kiểm tra nhanh cấu trúc và câu chữ." } });
+}
 if (normalAi.status === 200) {
     const aiBody = normalAi.json();
     assert(
