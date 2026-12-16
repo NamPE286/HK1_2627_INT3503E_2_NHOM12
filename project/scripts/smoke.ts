@@ -7,6 +7,8 @@
  *   bun project/scripts/smoke.ts --live --backend https://... --frontend https://...
  */
 
+export {}; // ES module → enables top-level await
+
 const args = Bun.argv.slice(2);
 const hasFlag = (flag: string) => args.includes(flag);
 const getArg = (flag: string): string | undefined => {

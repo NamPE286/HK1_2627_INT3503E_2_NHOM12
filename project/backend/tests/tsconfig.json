@@ -1,0 +1,7 @@
+{
+    // Editor/typecheck config for Bun tests (outside the Worker build in ../tsconfig.json)
+    "extends": "../tsconfig.json",
+    "compilerOptions": { "types": ["@cloudflare/workers-types", "bun"], "noEmit": true },
+    "include": ["**/*.ts", "../src/**/*.ts"],
+    "exclude": []
+}

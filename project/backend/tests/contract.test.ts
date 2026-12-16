@@ -121,7 +121,7 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         const problem = (await response.json()) as { code: string; status: number; correlation_id: string };
         expect(problem.status).toBe(status);
         expect(problem.code).toBe(code);
-        expect(problem.correlation_id).toBe(response.headers.get("x-correlation-id"));
+        expect(problem.correlation_id).toBe(response.headers.get("x-correlation-id")!);
         assertResponseMatchesContract(path, method, String(status), "application/problem+json", problem);
         return problem;
     }

@@ -59,12 +59,12 @@ describe("ai-client (stateless 1-call OpenAI-compatible LLM client)", () => {
                     ],
                 }),
             );
-        }) as typeof fetch;
+        }) as unknown as typeof fetch;
 
         const result = await requestAiLegalReview(validConfig, sampleInput, { fetchImpl });
 
         expect(calls).toHaveLength(1);
-        expect(calls[0]!.url).toBe(validConfig.apiUrl);
+        expect(calls[0]!.url).toBe(validConfig.apiUrl!);
         expect(calls[0]!.init?.method).toBe("POST");
         expect(calls[0]!.init?.headers).toEqual({
             "content-type": "application/json",
@@ -107,7 +107,7 @@ describe("ai-client (stateless 1-call OpenAI-compatible LLM client)", () => {
 
     test("unwraps markdown code-fenced JSON response cleanly", async () => {
         const fetchImpl: typeof fetch = (async () =>
-            chatCompletionResponse('```json\n{"summary":"Không phát hiện lỗi.","issues":[]}\n```')) as typeof fetch;
+            chatCompletionResponse('```json\n{"summary":"Không phát hiện lỗi.","issues":[]}\n```')) as unknown as typeof fetch;
 
         const result = await requestAiLegalReview(validConfig, sampleInput, { fetchImpl });
         expect(result).toEqual({
@@ -130,7 +130,7 @@ describe("ai-client (stateless 1-call OpenAI-compatible LLM client)", () => {
 
     test("throws AiUnavailableError on malformed JSON or invalid schema from LLM", async () => {
         const malformedFetch: typeof fetch = (async () =>
-            chatCompletionResponse("Đây là văn bản thuần, không phải JSON!")) as typeof fetch;
+            chatCompletionResponse("Đây là văn bản thuần, không phải JSON!")) as unknown as typeof fetch;
         await expect(requestAiLegalReview(validConfig, sampleInput, { fetchImpl: malformedFetch })).rejects.toBeInstanceOf(
             AiUnavailableError,
         );
@@ -141,13 +141,13 @@ describe("ai-client (stateless 1-call OpenAI-compatible LLM client)", () => {
                     summary: "Có lỗi",
                     issues: [{ severity: "CRITICAL", category: "CONFLICT", message: "x", suggestion: "y" }],
                 }),
-            )) as typeof fetch;
+            )) as unknown as typeof fetch;
         await expect(requestAiLegalReview(validConfig, sampleInput, { fetchImpl: badSchemaFetch })).rejects.toBeInstanceOf(
             AiUnavailableError,
         );
 
         const nonJsonEnvelopeFetch: typeof fetch = (async () =>
-            new Response("<html>Bad Gateway</html>", { status: 200 })) as typeof fetch;
+            new Response("<html>Bad Gateway</html>", { status: 200 })) as unknown as typeof fetch;
         await expect(
             requestAiLegalReview(validConfig, sampleInput, { fetchImpl: nonJsonEnvelopeFetch }),
         ).rejects.toBeInstanceOf(AiUnavailableError);
@@ -155,7 +155,7 @@ describe("ai-client (stateless 1-call OpenAI-compatible LLM client)", () => {
 
     test("throws AiUnavailableError on upstream 5xx error", async () => {
         const fetchImpl: typeof fetch = (async () =>
-            new Response(JSON.stringify({ error: "overloaded" }), { status: 502 })) as typeof fetch;
+            new Response(JSON.stringify({ error: "overloaded" }), { status: 502 })) as unknown as typeof fetch;
 
         await expect(requestAiLegalReview(validConfig, sampleInput, { fetchImpl })).rejects.toThrow(
             "AI review provider returned HTTP 502.",
@@ -168,7 +168,7 @@ describe("ai-client (stateless 1-call OpenAI-compatible LLM client)", () => {
                 init?.signal?.addEventListener("abort", () => {
                     reject(init.signal?.reason ?? new DOMException("Timed out", "TimeoutError"));
                 });
-            })) as typeof fetch;
+            })) as unknown as typeof fetch;
 
         await expect(
             requestAiLegalReview(validConfig, sampleInput, { timeoutMs: 25, fetchImpl: hangingFetch }),

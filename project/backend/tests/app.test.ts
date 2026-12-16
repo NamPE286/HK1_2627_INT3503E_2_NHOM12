@@ -188,7 +188,7 @@ describe("lexide-backend modular monolith", () => {
             const viewerEmail = "log-viewer@example.test";
             const viewer = await registerMember(api, viewerEmail);
 
-            async function inspect(request: () => Promise<Response>, status: number, method: string, path: string, workspaceId: string | null) {
+            async function inspect(request: () => Response | Promise<Response>, status: number, method: string, path: string, workspaceId: string | null) {
                 const start = log.mock.calls.length;
                 const response = await request();
                 expect(response.status).toBe(status);

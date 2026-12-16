@@ -25,7 +25,7 @@ describe("docx & uploaded document extraction", () => {
         expect(bytes[2]).toBe(0x03);
         expect(bytes[3]).toBe(0x04);
 
-        const file = new File([bytes], "legal.docx", {
+        const file = new File([bytes as Uint8Array<ArrayBuffer>], "legal.docx", {
             type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         });
         const text = await extractUploadedDocumentText(file);

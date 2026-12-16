@@ -1,0 +1,7 @@
+{
+    // Bun tests: SvelteKit lib + Worker code
+    "extends": "../tsconfig.json",
+    "compilerOptions": { "types": ["@cloudflare/workers-types", "bun", "svelte"], "noEmit": true },
+    "include": ["**/*.ts"],
+    "exclude": []
+}

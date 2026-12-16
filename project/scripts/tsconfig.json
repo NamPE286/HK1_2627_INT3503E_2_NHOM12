@@ -1,0 +1,8 @@
+{
+    // Bun scripts (smoke, load); types are resolved from backend/node_modules (bun install in backend first)
+    "compilerOptions": {
+        "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "strict": true, "skipLibCheck": true, "noEmit": true,
+        "typeRoots": ["../backend/node_modules/@types"], "types": ["bun"]
+    },
+    "include": ["**/*.ts"]
+}
