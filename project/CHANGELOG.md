@@ -8,6 +8,9 @@
 - Header `X-API-Version` (SemVer của contract, hiện là `1.0.0`) trên mọi response: 2xx, 4xx/5xx và CORS preflight. Header có trong `Access-Control-Expose-Headers` nên browser đọc được. OpenAPI khai báo `components.headers.ApiVersion` cho cả 34 response. Đây là thay đổi tương thích ngược: `contract-diff.ts` không báo breaking.
 - `scripts/check-version.sh` kiểm thêm `API_VERSION` trong `backend/src/lib/version.ts`.
 
+### Removed
+- CD bỏ bước `Verify AI_API_KEY` (`check-ai-key.sh`). Key vẫn được kiểm ở job `Verify AI_API_KEY` của CI, và CD chỉ chạy khi CI xanh.
+
 ## [1.0.0] — 2026-12-15 · Final release (Tuần 15)
 
 Bản phát hành chính thức đầu tiên của hợp đồng `/api/v1` (23 operation trên 18 path).

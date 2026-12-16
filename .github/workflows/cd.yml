@@ -44,11 +44,6 @@ jobs:
                     exit 1
                   fi
 
-            - name: Verify AI_API_KEY (fail before deploying an invalid key)
-              env:
-                  AI_API_KEY: ${{ secrets.AI_API_KEY }}
-              run: ./project/scripts/check-ai-key.sh
-
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version: latest
