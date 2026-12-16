@@ -1,10 +1,11 @@
 import type { Context } from "hono";
 import type { PublicJwk } from "../lib/crypto";
 import type { AppEnv } from "../types";
+import { API_VERSION } from "../lib/version";
 import { renderJson } from "./common.view";
 
 const SERVICE_NAME = "lexide-backend";
-const SERVICE_VERSION = "1.0.0";
+const SERVICE_VERSION = API_VERSION;
 
 export function renderRoot(c: Context<AppEnv>, frontendUrl: string | null): Response {
     return renderJson(c, {

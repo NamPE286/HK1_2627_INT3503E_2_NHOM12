@@ -6,6 +6,7 @@ import yaml from "js-yaml";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createApp } from "../src/index";
+import { API_VERSION } from "../src/lib/version";
 import { createMemoryKv, createTestD1 } from "./helpers/cf-mocks";
 
 interface OpenApiMediaType {
@@ -141,6 +142,19 @@ describe("OpenAPI 3.1 contract conformance tests (AJV validator against contract
         expect((await assertProblem(accepted, path, "get", 401, "UNAUTHORIZED")).correlation_id).toBe(acceptedId);
         expect((await assertProblem(replacement, path, "get", 401, "UNAUTHORIZED")).correlation_id)
             .toMatch(/^[0-9a-f-]{36}$/i);
+    });
+
+    test("X-API-Version is declared on every response and matches info.version", async () => {
+        const spec = yaml.load(readFileSync(specPath, "utf8")) as { info: { version: string } };
+        expect(spec.info.version).toBe(API_VERSION);
+        const responses = Object.values(doc.paths).flatMap((ops) => Object.entries(ops)
+            .filter(([method]) => HTTP_METHODS.has(method))
+            .flatMap(([, op]) => Object.values(op.responses).map(resolveResponseSpec)));
+        expect(responses.length).toBeGreaterThan(0);
+        for (const response of responses) expect(response.headers?.["X-API-Version"]).toBeDefined();
+
+        const res = await createApp().request("/", {}, { DB: createTestD1(migrationSql), KV: createMemoryKv() });
+        expect(res.headers.get("x-api-version")).toBe(spec.info.version);
     });
 
     test("each document write declares its success and Forbidden responses", () => {

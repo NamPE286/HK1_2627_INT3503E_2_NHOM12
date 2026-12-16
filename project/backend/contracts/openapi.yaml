@@ -21,7 +21,7 @@ info:
         - **Semantic / domain checks**: Uniqueness, idempotency payload hash checks, and AI content caps (`<= 30,000` chars) return structured RFC 9457 errors (`409` / `422`).
 
         ## Error Handling (RFC 9457 `application/problem+json`)
-        Every 4xx/5xx error returns `Content-Type: application/problem+json; charset=utf-8` with `X-Correlation-Id` and a `ProblemDetails` body (`type`, `title`, `status`, `detail`, `instance`, `correlation_id`, `code`, and optional `errors[]` for field-level validation issues). Each `code` is the corresponding problem type slug in `UPPER_SNAKE_CASE`. All `401` responses include `WWW-Authenticate: Bearer`.
+        Every 4xx/5xx error returns `Content-Type: application/problem+json; charset=utf-8` with `X-Correlation-Id`, `X-API-Version` and a `ProblemDetails` body (`type`, `title`, `status`, `detail`, `instance`, `correlation_id`, `code`, and optional `errors[]` for field-level validation issues). Each `code` is the corresponding problem type slug in `UPPER_SNAKE_CASE`. All `401` responses include `WWW-Authenticate: Bearer`.
 
         | Status | Problem `type` slug (`https://lexide.local/problems/<slug>`) | Trigger |
         |---|---|---|
@@ -40,7 +40,7 @@ info:
         ## Pagination, Idempotency & Versioning
         - **Cursor pagination**: Collection endpoints accept `limit` (`1..100`, default `20`) and `cursor`, returning `{ items, pagination: { limit, next_cursor, has_more } }`.
         - **Idempotency**: `POST /api/v1/auth/register` and `POST /api/v1/documents` support `Idempotency-Key` (replays cached `201` on identical payload; returns `409 idempotency-conflict` on mismatched payload).
-        - **Versioning**: URI path versioning under `/api/v1`; backward-compatible additions stay within v1.
+        - **Versioning**: URI path versioning under `/api/v1`; backward-compatible additions stay within v1. Every response (success, error and CORS preflight) carries `X-API-Version` with the full contract SemVer (e.g. `1.0.0`), also exposed to browsers via `Access-Control-Expose-Headers`.
     contact:
         name: LexIDE Team
         email: team@lexide.local
@@ -82,6 +82,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -113,6 +115,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -143,6 +147,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -175,6 +181,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -226,6 +234,8 @@ paths:
                             $ref: "#/components/headers/Location"
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -271,6 +281,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -322,6 +334,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -371,6 +385,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                 "400":
                     $ref: "#/components/responses/BadRequest"
                 "429":
@@ -394,6 +410,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -430,6 +448,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -477,6 +497,8 @@ paths:
                             $ref: "#/components/headers/Location"
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -514,6 +536,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -548,6 +572,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                 "400":
                     $ref: "#/components/responses/BadRequest"
                 "401":
@@ -585,6 +611,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -633,6 +661,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -699,6 +729,8 @@ paths:
                             $ref: "#/components/headers/Location"
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -784,6 +816,8 @@ paths:
                             $ref: "#/components/headers/Location"
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -850,6 +884,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -920,6 +956,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -980,6 +1018,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -1018,6 +1058,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -1072,6 +1114,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -1137,6 +1181,8 @@ paths:
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
                     content:
                         application/json:
                             schema:
@@ -1195,6 +1241,13 @@ components:
                 minLength: 1
                 maxLength: 128
                 example: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
+        ApiVersion:
+            description: SemVer of the API contract that produced the response; always equals `info.version` of this document. The URI only carries the major (`/api/v1`), this header carries the full `MAJOR.MINOR.PATCH`.
+            required: true
+            schema:
+                type: string
+                pattern: ^\d+\.\d+\.\d+$
+                example: 1.0.0
         Location:
             description: Canonical relative URI of the newly created resource.
             required: false
@@ -1310,6 +1363,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:
@@ -1330,6 +1385,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
                 WWW-Authenticate:
                     description: Bearer authentication challenge.
                     required: true
@@ -1353,6 +1410,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:
@@ -1370,6 +1429,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:
@@ -1387,6 +1448,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:
@@ -1404,6 +1467,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:
@@ -1421,6 +1486,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:
@@ -1438,6 +1505,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:
@@ -1455,6 +1524,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
                 Retry-After:
                     $ref: "#/components/headers/RetryAfter"
             content:
@@ -1474,6 +1545,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:
@@ -1491,6 +1564,8 @@ components:
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/CorrelationId"
+                X-API-Version:
+                    $ref: "#/components/headers/ApiVersion"
             content:
                 application/problem+json:
                     schema:

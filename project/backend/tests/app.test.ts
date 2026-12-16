@@ -3,6 +3,7 @@ import { strToU8, zipSync } from "fflate";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createApp, type Env } from "../src/index";
+import { API_VERSION } from "../src/lib/version";
 import { createMemoryKv, createTestD1 } from "./helpers/cf-mocks";
 
 const migrationSql = readFileSync(join(import.meta.dir, "../migrations/0001_init.sql"), "utf8");
@@ -267,6 +268,28 @@ describe("lexide-backend modular monolith", () => {
         expect(res.status).toBe(204);
         expect(res.headers.get("access-control-allow-origin")).toBe("https://app.lexide.dev");
         expect(res.headers.get("vary")).toContain("Origin");
+    });
+
+    test("X-API-Version is set on success, error and CORS preflight responses", async () => {
+        const api = testApi();
+        const failing = testApi(makeEnv({ RATE_LIMITER: { async limit() { throw new Error("boom"); } } }));
+        const cases: [Promise<Response>, number][] = [
+            [api("/"), 200],
+            [api("/api/v1/documents"), 401],
+            [api("/internal/v1/secret"), 404],
+            [failing("/api/v1/documents"), 500],
+            [api("/api/v1/documents", {
+                method: "OPTIONS",
+                headers: { origin: "https://app.lexide.dev", "access-control-request-method": "GET" },
+            }), 204],
+        ];
+        for (const [pending, status] of cases) {
+            const res = await pending;
+            expect(res.status).toBe(status);
+            expect(res.headers.get("x-api-version")).toBe(API_VERSION);
+        }
+        const cors = await api("/", { headers: { origin: "https://app.lexide.dev" } });
+        expect(cors.headers.get("access-control-expose-headers")).toContain("X-API-Version");
     });
 
     test("X-Correlation-Id is preserved across response and problem details", async () => {

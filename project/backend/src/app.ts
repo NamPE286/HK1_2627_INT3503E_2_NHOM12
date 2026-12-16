@@ -3,12 +3,17 @@ import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
 import { notFoundHandler, onErrorHandler, requestLogger } from "./middlewares/error-handler";
 import { rateLimit } from "./middlewares/guards";
+import { API_VERSION, API_VERSION_HEADER } from "./lib/version";
 import { registerRoutes } from "./routes";
 import type { AppEnv } from "./types";
 
 export function createApp(): Hono<AppEnv> {
     const app = new Hono<AppEnv>();
 
+    app.use("*", async (c, next) => {
+        await next();
+        c.res.headers.set(API_VERSION_HEADER, API_VERSION);
+    });
     app.use("*", requestId({ headerName: "X-Correlation-Id", limitLength: 128 }));
     app.use("*", requestLogger);
     app.use("*", cors({
@@ -19,7 +24,7 @@ export function createApp(): Hono<AppEnv> {
         },
         allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allowHeaders: ["Authorization", "Content-Type", "X-Workspace-Id", "Idempotency-Key", "X-Correlation-Id"],
-        exposeHeaders: ["X-Correlation-Id", "Location", "Retry-After"],
+        exposeHeaders: ["X-Correlation-Id", API_VERSION_HEADER, "Location", "Retry-After"],
         maxAge: 86400,
     }));
     app.use("/api/*", rateLimit);

@@ -8,6 +8,7 @@ Phạm vi: versioning, backward compatibility, kịch bản v1 → v2, migration
 |---|---|---|
 | Phiên bản trên URL | Chỉ ghi **major**: `/api/v1/...` (URI path versioning, dễ nhìn thấy, dễ cache, phù hợp với browser client) | `backend/src/routes/index.ts` |
 | Phiên bản hợp đồng | SemVer trong `info.version` của OpenAPI (hiện tại `1.0.0`) | `backend/contracts/openapi.yaml` |
+| Phiên bản trên response | Header `X-API-Version: MAJOR.MINOR.PATCH` trên **mọi** response (2xx, 4xx/5xx, CORS preflight), luôn bằng `info.version`; được expose cho browser qua CORS | `backend/src/lib/version.ts`, middleware trong `backend/src/app.ts` |
 | Phiên bản mã nguồn | Git tag `vMAJOR.MINOR.PATCH`; mỗi tag có một mục tương ứng trong CHANGELOG | [`CHANGELOG.md`](../CHANGELOG.md) |
 | Endpoint không version | `/healthz`, `/ready`, `/.well-known/jwks.json` theo chuẩn hạ tầng, không gắn version | `system.routes.ts` |
 
@@ -99,6 +100,7 @@ nhánh feature → PR (≥1 review) → CI: typecheck · OpenAPI lint · breakin
 | Latency p95 | Workers Analytics | `GET /documents/{id}` > 300 ms (mốc local: p95 124 ms ở 50 VU) |
 | 429 / brute force | Log có `status:429` trên `path:/api/v1/auth/login` | Tăng đột biến từ một IP |
 | Truy vết request | `X-Correlation-Id` có trong mọi response và mọi dòng log | Dùng `wrangler tail --search <id>` |
+| Xác định bản đang chạy | `X-API-Version` có trong mọi response | `curl -sI <host>/healthz \| grep -i x-api-version`; so với git tag để biết deploy đã lên chưa |
 
 ## 6. Khắc phục sự cố (runbook rút gọn)
 

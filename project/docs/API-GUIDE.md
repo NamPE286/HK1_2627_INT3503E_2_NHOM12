@@ -6,7 +6,7 @@
 | **Base URL (local)** | `http://localhost:8080` (`cd project && npm run dev:seed`) |
 | **Hợp đồng** | [`backend/contracts/openapi.yaml`](../backend/contracts/openapi.yaml) (OpenAPI 3.1) · bản HTML tra cứu offline: [`docs/api/index.html`](./api/index.html) (`bun run contracts:docs`) |
 | **Bộ request mẫu** | Postman [`postman/`](../postman/) (24 request) · Yaak [`yaak/`](../yaak/) |
-| **Phiên bản** | `v1` (`info.version` 1.0.0) · chính sách thay đổi: [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md) |
+| **Phiên bản** | `v1` (`info.version` 1.0.0, trả về trong header `X-API-Version` của mọi response) · chính sách thay đổi: [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md) |
 
 ## 1. Giá trị cho API consumer
 
@@ -99,6 +99,7 @@ POST /api/v1/documents/{id}/ai-review
 ## 5. Xử lý lỗi, giới hạn và quy ước cho client
 
 - **Mọi lỗi** đều là `application/problem+json` (RFC 9457) gồm `type`, `title`, `status`, `code`, `detail`, `correlation_id`. Client nên rẽ nhánh theo `code`; khi báo lỗi, gửi kèm `correlation_id`.
+- **Phiên bản đang phục vụ:** mọi response (kể cả lỗi và CORS preflight) có header `X-API-Version: <MAJOR.MINOR.PATCH>`, luôn trùng `info.version` của OpenAPI. URL chỉ cho biết major (`/api/v1`), header này cho biết đúng bản minor/patch mà server đang chạy. Browser đọc được header này vì nó có trong `Access-Control-Expose-Headers`. Khi báo lỗi, gửi kèm cả `correlation_id` lẫn `X-API-Version`.
 - **Rate limit:** 300 request mỗi 60 giây cho mỗi IP trên `/api/*`. Khi bị chặn sẽ nhận `429` kèm `Retry-After`; client chờ đúng số giây đó rồi mới gọi lại.
 - **Phân trang:** dùng keyset cursor. Truyền `pagination.next_cursor` vào `?cursor=` cho tới khi `has_more=false`. Không tự tạo hay sửa cursor.
 - **Tolerant reader:** bỏ qua các field không biết, vì v1 có thể thêm field mới mà không báo trước (xem [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md)).

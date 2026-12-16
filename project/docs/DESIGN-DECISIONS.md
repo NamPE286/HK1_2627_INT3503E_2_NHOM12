@@ -67,5 +67,5 @@ Tài liệu này ghi nhận các quyết định kiến trúc cốt lõi của *
 ## ADR-06: URI Major Versioning + Cổng Breaking-Change Tự Động
 
 - **Bối cảnh:** API có consumer là Web IDE và các client tích hợp (Postman/Newman, Yaak). Đổi hợp đồng mà không báo trước sẽ làm hỏng consumer.
-- **Quyết định:** Chỉ ghi major trên URL (`/api/v1`), dùng SemVer trong `info.version` của OpenAPI và trên git tag. Mọi breaking change bắt buộc tạo `/api/v2` chạy song song với v1, kèm header `Deprecation`/`Sunset` trong ít nhất 180 ngày. CI chạy `backend/scripts/contract-diff.ts` so với `main` và chặn PR có breaking change.
+- **Quyết định:** Chỉ ghi major trên URL (`/api/v1`), dùng SemVer trong `info.version` của OpenAPI và trên git tag; mọi response trả header `X-API-Version` với đúng SemVer đó để client biết chính xác bản đang chạy. Mọi breaking change bắt buộc tạo `/api/v2` chạy song song với v1, kèm header `Deprecation`/`Sunset` trong ít nhất 180 ngày. CI chạy `backend/scripts/contract-diff.ts` so với `main` và chặn PR có breaking change.
 - **Hệ quả:** Consumer không bị hỏng bất ngờ, nhưng phải bảo trì hai bản song song trong giai đoạn migrate. Chi tiết xem [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md).

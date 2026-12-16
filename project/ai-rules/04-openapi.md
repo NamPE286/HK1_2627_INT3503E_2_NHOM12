@@ -2,7 +2,8 @@
 
 ## 04.1 Nguồn sự thật (MUST)
 - File contract: `docs/api/openapi.yaml`, **OpenAPI 3.1.0**. Mọi thay đổi API sửa file này trước.
-- Backend phục vụ **chính file contract** qua Swagger UI tại `/docs` và `/api/v1/openapi.json`.
+- Contract là file `backend/contracts/openapi.yaml`; bản HTML tra cứu offline sinh bằng `bun run contracts:docs` ra `docs/api/index.html` (backend **không** phục vụ Swagger UI tại `/docs`).
+- Mọi response khai báo header `X-API-Version` (`#/components/headers/ApiVersion`) cạnh `X-Correlation-Id`.
 - Endpoint auth do Better Auth sinh tài liệu riêng tại `/api/auth/reference` — không chép vào contract.
 - `api/test/platform.test.ts` bảo đảm **mọi route `/api/v1` runtime đều có trong contract** (không có endpoint ẩn).
 - Frontend sinh type từ contract (`bun run gen:api`) ⇒ đổi contract mà quên FE sẽ lỗi typecheck.
