@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="17" skipped="0" tests="65" time="140.854" timestamp="2026-12-20T22:02:14.500009+07:00" hostname="LAPTOP-7UBEO31Q"><testcase classname="test_01_happy_path" name="test_tc_hp_01_frontend_worker_discovery_and_spa_assets" time="7.165" /><testcase classname="test_01_happy_path" name="test_tc_hp_02_backend_system_probes_and_jwks_public_only" time="0.666" /><testcase classname="test_01_happy_path" name="test_tc_hp_03_auth_register_login_jwks_verify_and_d1_records" time="0.818" /><testcase classname="test_01_happy_path" name="test_tc_hp_04_refresh_token_rotation_and_logout_d1_state" time="0.765" /><testcase classname="test_01_happy_path" name="test_tc_hp_05_workspace_creation_and_membership_d1_persistence" time="2.085" /><testcase classname="test_01_happy_path" name="test_tc_hp_06_document_create_outline_parsing_and_d1_dual_tables" time="0.771" /><testcase classname="test_01_happy_path" name="test_tc_hp_07_multipart_import_txt_and_docx_d1_persistence" time="0.932" /><testcase classname="test_01_happy_path" name="test_tc_hp_08_document_version_evolution_and_historical_outline" time="1.440" /><testcase classname="test_01_happy_path" name="test_tc_hp_09_cross_service_ai_review_over_real_tcp_and_d1_immutability" time="1.054" /><testcase classname="test_01_happy_path" name="test_tc_hp_10_soft_delete_document_and_workspace_d1_verification" time="1.280" /><testcase classname="test_02_contract_violation" name="test_tc_cv_01_auth_register_missing_fields_wrong_types_and_password_bounds" time="0.975" /><testcase classname="test_02_contract_violation" name="test_tc_cv_02_strict_additional_properties_rejected_across_json_endpoints" time="1.373" /><testcase classname="test_02_contract_violation" name="test_tc_cv_03_malformed_json_and_non_object_json_roots" time="1.595" /><testcase classname="test_02_contract_violation" name="test_tc_cv_04_missing_or_invalid_workspace_header" time="0.760" /><testcase classname="test_02_contract_violation" name="test_tc_cv_05_non_uuid_path_parameters_rejected" time="1.565" /><testcase classname="test_02_contract_violation" name="test_tc_cv_06_document_create_and_update_field_constraints" time="1.753" /><testcase classname="test_02_contract_violation" name="test_tc_cv_07_import_wrong_content_type_returns_415" time="0.721" /><testcase classname="test_02_contract_violation" name="test_tc_cv_08_import_missing_file_unsupported_pdf_and_empty_text" time="1.117" /><testcase classname="test_02_contract_violation" name="test_tc_cv_09_query_pagination_and_filter_bounds" time="1.779" /><testcase classname="test_02_contract_violation" name="test_tc_cv_10_unknown_query_parameters_rejected_strictly" time="0.747"><failure message="AssertionError: GET /api/v1/documents: nhận HTTP 200, kỳ vọng 400. Body={&quot;items&quot;:[],&quot;pagination&quot;:{&quot;limit&quot;:20,&quot;next_cursor&quot;:null,&quot;has_more&quot;:false}}">project\tests\integration\test_02_contract_violation.py:369: in test_tc_cv_10_unknown_query_parameters_rejected_strictly
+    openapi.assert_problem(res, "/api/v1/documents", "get", 400, "VALIDATION_ERROR")
+project\tests\integration\helpers\openapi_validator.py:147: in assert_problem
+    payload = self.assert_response(response, path_template, method, expected_status)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+project\tests\integration\helpers\openapi_validator.py:88: in assert_response
+    assert response.status_code == expected_status, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: GET /api/v1/documents: nhận HTTP 200, kỳ vọng 400. Body={"items":[],"pagination":{"limit":20,"next_cursor":null,"has_more":false}}
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-CV-10] [Săn lỗi BUG-09a] Từ chối tham số query không khai báo trong OpenAPI (VD: ?unknown_filter=1)
+  • Nhóm kiểm thử   : Nhóm 2: Contract &amp; Schema Violation
+  • Module nghi vấn : Query Schema Strictness (common.validator.ts &amp; document.validator.ts)
+  • Vị trí mã nguồn : project/backend/src/validators/common.validator.ts:16-19 &amp; src/validators/document.validator.ts:40-47
+  • Độ nghiêm trọng : LOW
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Khi client truyền tham số query sai tên (VD: ?kindd=DRAFT thay vì ?kind=DRAFT), API nghiêm ngặt nên báo 400 VALIDATION_ERROR thay vì lặng lẽ bỏ qua và trả toàn bộ dữ liệu.
+  • Hướng khắc phục : Thêm .strict() vào paginationQuerySchema, listDocumentsQuerySchema và documentVersionQuerySchema.</failure></testcase><testcase classname="test_02_contract_violation" name="test_tc_cv_11_ai_review_rejects_text_plain_content_type_with_body" time="0.972"><failure message="AssertionError: LỖI HỢP ĐỒNG MEDIA-TYPE: POST /ai-review chấp nhận Content-Type: text/plain (trả HTTP 200)!&#10;assert 200 in (400, 415)&#10; +  where 200 = &lt;Response [200 OK]&gt;.status_code">project\tests\integration\test_02_contract_violation.py:401: in test_tc_cv_11_ai_review_rejects_text_plain_content_type_with_body
+    assert res.status_code in (400, 415), (
+E   AssertionError: LỖI HỢP ĐỒNG MEDIA-TYPE: POST /ai-review chấp nhận Content-Type: text/plain (trả HTTP 200)!
+E   assert 200 in (400, 415)
+E    +  where 200 = &lt;Response [200 OK]&gt;.status_code
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-CV-11] [Săn lỗi BUG-09b] POST /documents/{id}/ai-review phải từ chối Content-Type: text/plain mang body JSON
+  • Nhóm kiểm thử   : Nhóm 2: Contract &amp; Schema Violation
+  • Module nghi vấn : AI Review Route Media-Type Enforcement
+  • Vị trí mã nguồn : project/backend/src/routes/document.routes.ts:48-68
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: OpenAPI chỉ khai báo requestBody application/json cho /ai-review; gửi Content-Type: text/plain có nội dung phải bị từ chối 415 hoặc 400 (chống CSRF simple-request).
+  • Hướng khắc phục : Kiểm tra header Content-Type phải là application/json khi raw body không rỗng trong document.routes.ts:53.</failure></testcase><testcase classname="test_02_contract_violation" name="test_tc_cv_12_ai_review_self_reference_returns_422" time="0.922" /><testcase classname="test_02_contract_violation" name="test_tc_cv_13_ai_review_30000_char_boundary_exact" time="1.437" /><testcase classname="test_02_contract_violation" name="test_tc_cv_14_correlation_id_bounds_api_version_and_cors_preflight" time="0.498" /><testcase classname="test_03_idempotency" name="test_tc_idem_01_sequential_duplicate_post_documents_single_d1_record" time="0.913" /><testcase classname="test_03_idempotency" name="test_tc_idem_02_idempotent_replay_preserves_location_header" time="0.904"><failure message="AssertionError: MẤT HEADER LOCATION KHI REPLAY IDEMPOTENCY: lần 1 Location='/api/v1/documents/01a293fa-13cb-7739-b9fc-654dbbd4c245', lần 2 Location='None'&#10;assert None == '/api/v1/documents/01a293fa-13cb-7739-b9fc-654dbbd4c245'">project\tests\integration\test_03_idempotency.py:94: in test_tc_idem_02_idempotent_replay_preserves_location_header
+    assert loc2 == loc1, (
+E   AssertionError: MẤT HEADER LOCATION KHI REPLAY IDEMPOTENCY: lần 1 Location='/api/v1/documents/01a293fa-13cb-7739-b9fc-654dbbd4c245', lần 2 Location='None'
+E   assert None == '/api/v1/documents/01a293fa-13cb-7739-b9fc-654dbbd4c245'
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-IDEM-02] [Săn lỗi BUG-03] Response 201 replay từ Idempotency cache phải bảo toàn header Location chuẩn OpenAPI
+  • Nhóm kiểm thử   : Nhóm 3: Idempotency &amp; Replay Integrity
+  • Module nghi vấn : Cached JSON View Renderer (renderCachedJson)
+  • Vị trí mã nguồn : project/backend/src/views/common.view.ts:17-25
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Khi replay kết quả 201 Created của POST /documents và POST /auth/register, response lần 2 phải giữ nguyên header Location như lần 1.
+  • Hướng khắc phục : Lưu kèm Location (hoặc tái tạo từ id/route) và gắn vào headers trong renderCachedJson (src/views/common.view.ts:22).</failure></testcase><testcase classname="test_03_idempotency" name="test_tc_idem_03_reused_key_with_modified_document_payload_returns_409" time="0.929" /><testcase classname="test_03_idempotency" name="test_tc_idem_04_register_idempotency_detects_different_password_payload" time="0.382"><failure message="AssertionError: POST /api/v1/auth/register: nhận HTTP 201, kỳ vọng 409. Body={&quot;id&quot;:&quot;8db8531c-8170-4636-9ee4-91f6e0bac2cd&quot;,&quot;email&quot;:&quot;idem04-f09c6f0718@lexide.vn&quot;,&quot;full_name&quot;:&quot;Tester Idem 04&quot;,&quot;role&quot;:&quot;DRAFTER&quot;,&quot;created_at&quot;:&quot;2026-12-20T15:02:50.838Z&quot;}">project\tests\integration\test_03_idempotency.py:174: in test_tc_idem_04_register_idempotency_detects_different_password_payload
+    openapi.assert_problem(res2, "/api/v1/auth/register", "post", 409, "IDEMPOTENCY_CONFLICT")
+project\tests\integration\helpers\openapi_validator.py:147: in assert_problem
+    payload = self.assert_response(response, path_template, method, expected_status)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+project\tests\integration\helpers\openapi_validator.py:88: in assert_response
+    assert response.status_code == expected_status, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: POST /api/v1/auth/register: nhận HTTP 201, kỳ vọng 409. Body={"id":"8db8531c-8170-4636-9ee4-91f6e0bac2cd","email":"idem04-f09c6f0718@lexide.vn","full_name":"Tester Idem 04","role":"DRAFTER","created_at":"2026-12-20T15:02:50.838Z"}
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-IDEM-04] [Săn lỗi BUG-02] Tái sử dụng Idempotency-Key trên POST /auth/register với password khác phải trả 409
+  • Nhóm kiểm thử   : Nhóm 3: Idempotency &amp; Replay Integrity
+  • Module nghi vấn : Auth Registration Idempotency Hash Seed
+  • Vị trí mã nguồn : project/backend/src/controllers/auth.controller.ts:53
+  • Độ nghiêm trọng : HIGH
+  • Khuyến nghị xử lý: SỬA GẤP (Hotfix trước Production)
+  • Kỳ vọng hợp đồng: Gửi cùng Idempotency-Key và email/full_name nhưng đổi password khác là payload khác -&gt; bắt buộc trả 409 IDEMPOTENCY_CONFLICT theo OpenAPI.
+  • Hướng khắc phục : Sửa payloadSeed tại auth.controller.ts:53 thành JSON.stringify({ email, full_name, password }) thay vì `${email}:${full_name}`.</failure></testcase><testcase classname="test_03_idempotency" name="test_tc_idem_05_concurrent_duplicate_requests_same_idempotency_key_no_duplicate_d1_rows" time="0.982" /><testcase classname="test_03_idempotency" name="test_tc_idem_06_oversized_idempotency_key_header_rejected_per_openapi" time="0.737"><failure message="AssertionError: POST /api/v1/documents: nhận HTTP 201, kỳ vọng 400. Body={&quot;id&quot;:&quot;01a293fa-2061-76eb-9b48-2901ede2f256&quot;,&quot;workspace_id&quot;:&quot;3d3a3048-1346-4c19-8798-e610578cd7c7&quot;,&quot;title&quot;:&quot;Key quá dài&quot;,&quot;kind&quot;:&quot;DRAFT&quot;,&quot;doc_number&quot;:null,&quot;doc_type&quot;:null,&quot;issuing_body&quot;:null,&quot;version&quot;:1,&quot;content_hash&quot;:&quot;796de82c0571390f41464c31e5b15deea0e29601202c4fcdd27b58ff1decf169&quot;,&quot;article_count&quot;:1,&quot;clause_count&quot;:0,&quot;point_count&quot;:0,&quot;created_at&quot;:&quot;2026-12-20T15:02:52.769Z&quot;,&quot;updated_at&quot;:&quot;2026-12-20T15:02:52.769Z&quot;,&quot;content&quot;:&quot;Đ...&#10;[truncated; full report in element text]">project\tests\integration\test_03_idempotency.py:246: in test_tc_idem_06_oversized_idempotency_key_header_rejected_per_openapi
+    openapi.assert_problem(res, "/api/v1/documents", "post", 400, "VALIDATION_ERROR")
+project\tests\integration\helpers\openapi_validator.py:147: in assert_problem
+    payload = self.assert_response(response, path_template, method, expected_status)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+project\tests\integration\helpers\openapi_validator.py:88: in assert_response
+    assert response.status_code == expected_status, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: POST /api/v1/documents: nhận HTTP 201, kỳ vọng 400. Body={"id":"01a293fa-2061-76eb-9b48-2901ede2f256","workspace_id":"3d3a3048-1346-4c19-8798-e610578cd7c7","title":"Key quá dài","kind":"DRAFT","doc_number":null,"doc_type":null,"issuing_body":null,"version":1,"content_hash":"796de82c0571390f41464c31e5b15deea0e29601202c4fcdd27b58ff1decf169","article_count":1,"clause_count":0,"point_count":0,"created_at":"2026-12-20T15:02:52.769Z","updated_at":"2026-12-20T15:02:52.769Z","content":"Điều 1. Biên header","outline":[{"kind":"ARTICLE","number":"1","title":"Biên header","start_line":1,"end_line":1,"children":[]}]}
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-IDEM-06] [Săn lỗi BUG-04] Header Idempotency-Key vượt quá maxLength: 128 ký tự phải bị từ chối 400 theo OpenAPI
+  • Nhóm kiểm thử   : Nhóm 3: Idempotency &amp; Replay Integrity
+  • Module nghi vấn : Idempotency Header Validator
+  • Vị trí mã nguồn : project/backend/src/controllers/idempotency.ts:15 &amp; contracts/openapi.yaml:1287-1295
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: openapi.yaml quy định Idempotency-Key có maxLength: 128; gửi khóa dài 256 ký tự phải trả 400 VALIDATION_ERROR.
+  • Hướng khắc phục : Thêm kiểm tra if (idemKey.length &gt; 128) return problemResponse(c, 400, 'validation-error', ...) trong checkIdempotency.</failure></testcase><testcase classname="test_03_idempotency" name="test_tc_idem_07_idempotency_key_scoped_per_workspace" time="1.061" /><testcase classname="test_03_idempotency" name="test_tc_idem_08_workspace_creation_supports_idempotency_key" time="0.749"><failure message="AssertionError: THIẾU TÍNH NĂNG IDEMPOTENCY TRÊN POST /workspaces: Gửi cùng Idempotency-Key 2 lần đã tạo 2 Workspaces trùng nhau!&#10;assert (2 == 1)">project\tests\integration\test_03_idempotency.py:319: in test_tc_idem_08_workspace_creation_supports_idempotency_key
+    assert ws_count == 1 and r1.json()["id"] == r2.json()["id"], (
+E   AssertionError: THIẾU TÍNH NĂNG IDEMPOTENCY TRÊN POST /workspaces: Gửi cùng Idempotency-Key 2 lần đã tạo 2 Workspaces trùng nhau!
+E   assert (2 == 1)
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-IDEM-08] [Săn thiếu sót BUG-11a] POST /api/v1/workspaces cần hỗ trợ Idempotency-Key chống tạo trùng Workspace khi retry
+  • Nhóm kiểm thử   : Nhóm 3: Idempotency &amp; Replay Integrity
+  • Module nghi vấn : Workspace Creation Controller
+  • Vị trí mã nguồn : project/backend/src/controllers/workspace.controller.ts:27-39
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Gửi lặp POST /api/v1/workspaces kèm cùng Idempotency-Key chỉ nên tạo 1 Workspace duy nhất trong D1.
+  • Hướng khắc phục : Tích hợp checkIdempotency(c, `user:${claims.sub}:POST:/api/v1/workspaces`, JSON.stringify(body)) vào WorkspaceController.create.</failure></testcase><testcase classname="test_03_idempotency" name="test_tc_idem_09_logout_and_delete_document_idempotency" time="1.424" /><testcase classname="test_04_downstream_resilience" name="test_tc_ds_01_downstream_http_503_500_429_graceful_503_and_bulkhead" time="1.563" /><testcase classname="test_04_downstream_resilience" name="test_tc_ds_02_downstream_slow_over_3s_sla_fail_fast_check" time="5.139"><failure message="AssertionError: VI PHẠM SLA TIMEOUT 3 GIÂY: Service B chậm 4.2s nhưng Service A không ngắt ở mốc 3s (thực tế chờ 4.38s và trả HTTP 200 do hardcode AI_REVIEW_TIMEOUT_MS = 15000ms)!&#10;assert (200 == 503)&#10; +  where 200 = &lt;Response [200 OK]&gt;.status_code">project\tests\integration\test_04_downstream_resilience.py:85: in test_tc_ds_02_downstream_slow_over_3s_sla_fail_fast_check
+    assert res.status_code == 503 and elapsed &lt; 3.8, (
+E   AssertionError: VI PHẠM SLA TIMEOUT 3 GIÂY: Service B chậm 4.2s nhưng Service A không ngắt ở mốc 3s (thực tế chờ 4.38s và trả HTTP 200 do hardcode AI_REVIEW_TIMEOUT_MS = 15000ms)!
+E   assert (200 == 503)
+E    +  where 200 = &lt;Response [200 OK]&gt;.status_code
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-DS-02] [Săn lỗi BUG-06a] Giả lập Service B chậm quá 3s (4.2s) -&gt; Kiểm chứng SLA fail-fast 3s &amp; khả năng cấu hình timeout
+  • Nhóm kiểm thử   : Nhóm 4: Downstream Failure, Timeout &amp; Rollback
+  • Module nghi vấn : Downstream Timeout SLA Configuration (AI_REVIEW_TIMEOUT_MS)
+  • Vị trí mã nguồn : project/backend/src/lib/ai-client.ts:4,162 &amp; src/controllers/document.controller.ts:295-318
+  • Độ nghiêm trọng : HIGH
+  • Khuyến nghị xử lý: SỬA GẤP (Hotfix trước Production)
+  • Kỳ vọng hợp đồng: Theo yêu cầu chịu lỗi SOA của đề bài: khi Service B phản hồi chậm quá 3 giây, Service A phải chủ động cắt kết nối (timeout &lt;= 3.5s) và trả 503 AI_UNAVAILABLE có kiểm soát.
+  • Hướng khắc phục : Cho phép cấu hình AI_TIMEOUT_MS qua biến môi trường Env (mặc định 3000ms cho SLA tương tác nhanh hoặc cấu hình linh hoạt) thay vì hardcode cứng AI_REVIEW_TIMEOUT_MS = 15_000.</failure></testcase><testcase classname="test_04_downstream_resilience" name="test_tc_ds_03_downstream_hangs_past_hard_timeout_aborts_cleanly" time="15.949" /><testcase classname="test_04_downstream_resilience" name="test_tc_ds_04_downstream_slow_body_drip_reports_accurate_timeout_reason" time="15.937"><failure message="AssertionError: CHẨN ĐOÁN SAI NGUYÊN NHÂN LỖI STREAM TIMEOUT: Hệ thống báo 'AI review provider returned a non-JSON response.' thay vì 'AI review request timed out.'&#10;assert 'timed out' in 'ai review provider returned a non-json response.'&#10; +  where 'ai review provider returned a non-json response.' = &lt;built-in method lower of str object at 0x000001E8DCD612F0&gt;()&#10; +    where &lt;built-in method lower of str object at 0x000001E8DCD612F0&gt; = 'AI review provider returned a non-JSON response.'.lower">project\tests\integration\test_04_downstream_resilience.py:161: in test_tc_ds_04_downstream_slow_body_drip_reports_accurate_timeout_reason
+    assert "timed out" in prob["detail"].lower(), (
+E   AssertionError: CHẨN ĐOÁN SAI NGUYÊN NHÂN LỖI STREAM TIMEOUT: Hệ thống báo 'AI review provider returned a non-JSON response.' thay vì 'AI review request timed out.'
+E   assert 'timed out' in 'ai review provider returned a non-json response.'
+E    +  where 'ai review provider returned a non-json response.' = &lt;built-in method lower of str object at 0x000001E8DCD612F0&gt;()
+E    +    where &lt;built-in method lower of str object at 0x000001E8DCD612F0&gt; = 'AI review provider returned a non-JSON response.'.lower
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-DS-04] [Săn lỗi BUG-06b] Slow-Body Drip Timeout: Service B gửi header 200 ngay nhưng treo luồng body quá timeout
+  • Nhóm kiểm thử   : Nhóm 4: Downstream Failure, Timeout &amp; Rollback
+  • Module nghi vấn : AI Client Stream Body Timeout Diagnosis
+  • Vị trí mã nguồn : project/backend/src/lib/ai-client.ts:198-203
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Khi timeout xảy ra trong lúc đọc body (await response.json()), hệ thống phải báo đúng nguyên nhân 'timed out' thay vì chẩn đoán nhầm thành 'non-JSON response'.
+  • Hướng khắc phục : Trong khối catch của await response.json() tại src/lib/ai-client.ts:201, kiểm tra error.name === 'TimeoutError' || error.name === 'AbortError' trước khi kết luận non-JSON.</failure></testcase><testcase classname="test_04_downstream_resilience" name="test_tc_ds_05_downstream_tcp_connection_reset_handled_as_503" time="15.929" /><testcase classname="test_04_downstream_resilience" name="test_tc_ds_06_downstream_html_garbage_and_truncated_llm_json_return_503" time="1.064" /><testcase classname="test_04_downstream_resilience" name="test_tc_ds_07_downstream_schema_violation_blocked_by_anti_corruption_layer" time="0.911" /><testcase classname="test_04_downstream_resilience" name="test_tc_ds_08_unconfigured_ai_key_real_worker_fails_fast_without_network_call" time="7.607" /><testcase classname="test_04_downstream_resilience" name="test_tc_ds_09_d1_state_consistency_and_atomic_rollback_on_failure" time="0.957" /><testcase classname="test_05_concurrency_state" name="test_tc_conc_01_concurrent_put_updates_optimistic_locking_no_500" time="1.129" /><testcase classname="test_05_concurrency_state" name="test_tc_conc_02_noop_put_identical_payload_does_not_inflate_versions" time="0.927"><failure message="AssertionError: LẠM PHÁT PHIÊN BẢN RÁC (NO-OP PUT): Dữ liệu không đổi nhưng version tăng lên 2 và tạo 2 bản ghi trùng hệt content_hash trong document_versions!&#10;assert (2 == 1)">project\tests\integration\test_05_concurrency_state.py:114: in test_tc_conc_02_noop_put_identical_payload_does_not_inflate_versions
+    assert ver_count == 1 and put_res.json()["version"] == 1, (
+E   AssertionError: LẠM PHÁT PHIÊN BẢN RÁC (NO-OP PUT): Dữ liệu không đổi nhưng version tăng lên 2 và tạo 2 bản ghi trùng hệt content_hash trong document_versions!
+E   assert (2 == 1)
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-CONC-02] [Săn lỗi BUG-07a] Gửi PUT /documents/{id} không thay đổi nội dung &amp; metadata không được đẻ thêm version rác
+  • Nhóm kiểm thử   : Nhóm 5: Concurrency, Race Conditions &amp; State Machine
+  • Module nghi vấn : Document Update No-Op Detection
+  • Vị trí mã nguồn : project/backend/src/controllers/document.controller.ts:188-212
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Khi người dùng bấm Ctrl+S nhiều lần với nội dung và metadata giữ nguyên 100%, hệ thống không nên tăng version tạo bản chụp trùng lặp vô nghĩa trong document_versions.
+  • Hướng khắc phục : Kiểm tra nếu !contentChanged &amp;&amp; metadataUnchanged thì trả thẳng renderDocument(c, existing, 200) mà không tăng version.</failure></testcase><testcase classname="test_05_concurrency_state" name="test_tc_conc_03_concurrent_delete_and_put_never_mutates_soft_deleted_document" time="3.904"><failure message="AssertionError: PHÁT HIỆN GHI ĐÈ VĂN BẢN ĐÃ XÓA MỀM (thiếu AND deleted_at IS NULL trong UPDATE): ['doc=01a293fb-3644-72c9-9d45-3edcbdbf8aa5: deleted_at=2026-12-20T15:04:04.153Z nhưng vẫn bị PUT sửa lúc 2026-12-20T15:04:04.155Z lên v2', 'doc=01a293fb-3b29-7100-b4fe-c0ca17c42969: deleted_at=2026-12-20T15:04:05.394Z nhưng vẫn bị PUT sửa lúc 2026-12-20T15:04:05.395Z lên v2']&#10;[+1 more line; full report in element text]">project\tests\integration\test_05_concurrency_state.py:172: in test_tc_conc_03_concurrent_delete_and_put_never_mutates_soft_deleted_document
+    assert not corrupted_cases, (
+E   AssertionError: PHÁT HIỆN GHI ĐÈ VĂN BẢN ĐÃ XÓA MỀM (thiếu AND deleted_at IS NULL trong UPDATE): ['doc=01a293fb-3644-72c9-9d45-3edcbdbf8aa5: deleted_at=2026-12-20T15:04:04.153Z nhưng vẫn bị PUT sửa lúc 2026-12-20T15:04:04.155Z lên v2', 'doc=01a293fb-3b29-7100-b4fe-c0ca17c42969: deleted_at=2026-12-20T15:04:05.394Z nhưng vẫn bị PUT sửa lúc 2026-12-20T15:04:05.395Z lên v2']
+E   assert not ['doc=01a293fb-3644-72c9-9d45-3edcbdbf8aa5: deleted_at=2026-12-20T15:04:04.153Z nh\u01b0ng v\u1eabn b\u1ecb PUT s\u1eeda l\xfac 2026-12-20T15:04:04.155Z l\xean v2', 'doc=01a293fb-3b29-7100-b4fe-c0ca17c42969: deleted_at=2026-12-20T15:04:05.394Z nh\u01b0ng v\u1eabn b\u1ecb PUT s\u1eeda l\xfac 2026-12-20T15:04:05.395Z l\xean v2']
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-CONC-03] [Săn lỗi BUG-07b] Đua song song DELETE và PUT trên cùng văn bản: không được tạo version mới cho văn bản đã xóa mềm
+  • Nhóm kiểm thử   : Nhóm 5: Concurrency, Race Conditions &amp; State Machine
+  • Module nghi vấn : Document Soft-Delete vs Update Isolation
+  • Vị trí mã nguồn : project/backend/src/models/document.model.ts:159-192
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: SỬA GẤP (Hotfix trước Production)
+  • Kỳ vọng hợp đồng: Câu lệnh UPDATE documents phải kèm điều kiện AND deleted_at IS NULL và kiểm tra số dòng bị ảnh hưởng; văn bản đã xóa mềm không được tăng version.
+  • Hướng khắc phục : Thêm 'AND deleted_at IS NULL' vào UPDATE documents tại document.model.ts:163 và tăng version khi softDeleteDocument để bẻ khóa optimistic lock.</failure></testcase><testcase classname="test_05_concurrency_state" name="test_tc_conc_04_concurrent_register_same_email_returns_409_never_500" time="0.417" /><testcase classname="test_05_concurrency_state" name="test_tc_conc_05_concurrent_refresh_same_token_prevents_double_minting" time="0.835"><failure message="AssertionError: LỖ HỔNG RACE CONDITION REFRESH TOKEN: 1 single-use refresh_token đã xoay vòng thành công 2 lần (statuses=[200, 401, 401, 401, 401, 200]), để lại 0 token đang active trong D1!&#10;assert (2 &lt;= 1)">project\tests\integration\test_05_concurrency_state.py:245: in test_tc_conc_05_concurrent_refresh_same_token_prevents_double_minting
+    assert success_count &lt;= 1 and int(active_in_family) &lt;= 1, (
+E   AssertionError: LỖ HỔNG RACE CONDITION REFRESH TOKEN: 1 single-use refresh_token đã xoay vòng thành công 2 lần (statuses=[200, 401, 401, 401, 401, 200]), để lại 0 token đang active trong D1!
+E   assert (2 &lt;= 1)
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-CONC-05] 6 request POST /auth/refresh đua song song cùng 1 single-use refresh_token: chống nhân bản phiên đăng nhập
+  • Nhóm kiểm thử   : Nhóm 5: Concurrency, Race Conditions &amp; State Machine
+  • Module nghi vấn : Refresh Token Single-Use Atomic Rotation
+  • Vị trí mã nguồn : project/backend/src/controllers/auth.controller.ts:109-138 &amp; src/models/refresh-token.model.ts:36-38
+  • Độ nghiêm trọng : HIGH
+  • Khuyến nghị xử lý: SỬA GẤP (Hotfix trước Production)
+  • Kỳ vọng hợp đồng: Một refresh_token chỉ được phép xoay vòng thành công TỐI ĐA 1 lần; các request đua song song còn lại phải bị từ chối 401 và không được đẻ ra nhiều refresh_token active trong D1.
+  • Hướng khắc phục : Kiểm tra kết quả meta.changes === 1 của câu lệnh UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ? AND revoked = 0 trước khi gọi issueTokenPair.</failure></testcase><testcase classname="test_05_concurrency_state" name="test_tc_conc_06_keyset_cursor_pagination_completeness_and_uniqueness" time="2.410" /><testcase classname="test_06_rbac_isolation" name="test_tc_sec_01_sole_owner_cannot_self_demote_to_viewer_orphaning_workspace" time="0.777"><failure message="AssertionError: LỖI NGHIỆP VỤ NGHIÊM TRỌNG (ORPHANED WORKSPACE): OWNER duy nhất tự hạ quyền xuống VIEWER thành công (HTTP 201), số OWNER còn lại trong D1 = 0 -&gt; Không ai còn quyền quản trị/xóa Workspace!&#10;assert (201 in (400, 409, 422))&#10; +  where 201 = &lt;Response [201 Created]&gt;.status_code">project\tests\integration\test_06_rbac_isolation.py:50: in test_tc_sec_01_sole_owner_cannot_self_demote_to_viewer_orphaning_workspace
+    assert res.status_code in (400, 409, 422) and int(owner_count) &gt;= 1, (
+E   AssertionError: LỖI NGHIỆP VỤ NGHIÊM TRỌNG (ORPHANED WORKSPACE): OWNER duy nhất tự hạ quyền xuống VIEWER thành công (HTTP 201), số OWNER còn lại trong D1 = 0 -&gt; Không ai còn quyền quản trị/xóa Workspace!
+E   assert (201 in (400, 409, 422))
+E    +  where 201 = &lt;Response [201 Created]&gt;.status_code
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-SEC-01] [Săn lỗi BUG-05] Chặn OWNER duy nhất tự hạ quyền chính mình xuống VIEWER gây mồ côi Workspace vĩnh viễn
+  • Nhóm kiểm thử   : Nhóm 6: Multi-Tenant Isolation &amp; RBAC
+  • Module nghi vấn : Workspace Membership RBAC Invariant
+  • Vị trí mã nguồn : project/backend/src/controllers/workspace.controller.ts:62-89 &amp; src/models/workspace.model.ts:102-110
+  • Độ nghiêm trọng : HIGH
+  • Khuyến nghị xử lý: SỬA GẤP (Hotfix trước Production)
+  • Kỳ vọng hợp đồng: Workspace bắt buộc luôn có ít nhất 1 OWNER (đặc biệt là owner_user_id gốc); yêu cầu tự hạ quyền OWNER duy nhất xuống VIEWER/EDITOR phải bị từ chối 400/409/422.
+  • Hướng khắc phục : Trong WorkspaceController.addMember, chặn thay đổi role nếu target.id === workspace.owner_user_id (hoặc khi số lượng OWNER còn lại == 1).</failure></testcase><testcase classname="test_06_rbac_isolation" name="test_tc_sec_02_non_member_blocked_403_across_all_workspace_operations" time="2.003" /><testcase classname="test_06_rbac_isolation" name="test_tc_sec_03_cross_workspace_idor_returns_404_and_protects_d1" time="2.192" /><testcase classname="test_06_rbac_isolation" name="test_tc_sec_04_ai_review_cross_tenant_reference_document_blocked_before_downstream" time="1.662" /><testcase classname="test_06_rbac_isolation" name="test_tc_sec_05_viewer_role_read_only_matrix" time="2.489" /><testcase classname="test_06_rbac_isolation" name="test_tc_sec_06_editor_role_document_write_allowed_workspace_admin_forbidden" time="2.208" /><testcase classname="test_06_rbac_isolation" name="test_tc_sec_07_search_query_escapes_sql_like_wildcards" time="0.930"><failure message="AssertionError: LỖI SQL LIKE WILDCARD INJECTION: Tìm kiếm '?q=%' khớp nhầm 1 văn bản không hề chứa dấu '%'!&#10;assert 1 == 0&#10;[+1 more line; full report in element text]">project\tests\integration\test_06_rbac_isolation.py:363: in test_tc_sec_07_search_query_escapes_sql_like_wildcards
+    assert len(dto_pct["items"]) == 0, (
+E   AssertionError: LỖI SQL LIKE WILDCARD INJECTION: Tìm kiếm '?q=%' khớp nhầm 1 văn bản không hề chứa dấu '%'!
+E   assert 1 == 0
+E    +  where 1 = len([{'id': '01a293fb-8046-705e-93f0-606cfda4ecef', 'workspace_id': 'd4349273-c87f-4815-8980-f5c8fce79907', 'title': 'Lu\u1eadt Giao th\xf4ng \u0110\u01b0\u1eddng b\u1ed9', 'kind': 'DRAFT', 'doc_number': '35/2024/QH15', 'doc_type': None, 'issuing_body': None, 'version': 1, 'content_hash': '1c53ac51d12e219de4e8fb85c9f5a80626e3864c271ea29fd2db8ac9f5a6f616', 'article_count': 1, 'clause_count': 1, 'point_count': 1, 'created_at': '2026-12-20T15:04:22.854Z', 'updated_at': '2026-12-20T15:04:22.854Z'}])
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-SEC-07] [Săn lỗi BUG-08] Tìm kiếm văn bản GET /documents?q=% hoặc ?q=_ không được khớp nhầm do lỗi SQL LIKE Wildcard Injection
+  • Nhóm kiểm thử   : Nhóm 6: Multi-Tenant Isolation &amp; RBAC
+  • Module nghi vấn : Document Search SQL Query Builder (listDocuments)
+  • Vị trí mã nguồn : project/backend/src/models/document.model.ts:91-95
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Khi người dùng tìm kiếm ký tự '%' hoặc '_' (VD: tìm '10%' thuế suất), hệ thống chỉ khớp các văn bản thực sự chứa ký tự '%' hoặc '_', không được khớp toàn bộ kho văn bản.
+  • Hướng khắc phục : Escape các ký tự '\', '%', '_' trong opts.q (VD: q.replace(/[\\%_]/g, '\\$&amp;')) và thêm mệnh đề ESCAPE '\\' sau toán tử LIKE.</failure></testcase><testcase classname="test_06_rbac_isolation" name="test_tc_sec_08_soft_deleted_workspace_revokes_all_document_access" time="1.768" /><testcase classname="test_07_boundary_security" name="test_tc_bnd_01_oversized_json_content_body_blocked_before_d1_write" time="0.964"><failure message="AssertionError: LỖ HỔNG GIỚI HẠN TÀI NGUYÊN (RỦI RO R2): POST /documents cho phép ghi thẳng payload JSON 5.5 MB vào D1 (trả HTTP 201 thay vì 400/413)!&#10;assert 201 in (400, 413)&#10; +  where 201 = &lt;Response [201 Created]&gt;.status_code">project\tests\integration\test_07_boundary_security.py:61: in test_tc_bnd_01_oversized_json_content_body_blocked_before_d1_write
+    assert res.status_code in (400, 413), (
+E   AssertionError: LỖ HỔNG GIỚI HẠN TÀI NGUYÊN (RỦI RO R2): POST /documents cho phép ghi thẳng payload JSON 5.5 MB vào D1 (trả HTTP 201 thay vì 400/413)!
+E   assert 201 in (400, 413)
+E    +  where 201 = &lt;Response [201 Created]&gt;.status_code
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-BND-01] [Săn lỗi BUG-10 / Rủi ro R2] POST /documents phải giới hạn kích thước JSON content (chặn payload &gt; 5 MB ghi thẳng vào D1)
+  • Nhóm kiểm thử   : Nhóm 7: Boundary, Upload Abuse &amp; Security Headers
+  • Module nghi vấn : JSON Request Body Limit &amp; Document Content Schema
+  • Vị trí mã nguồn : project/backend/src/validators/document.validator.ts:14-18 &amp; src/app.ts
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: SỬA GẤP (Hotfix trước Production)
+  • Kỳ vọng hợp đồng: Trong khi /documents/import chặn chặt file &gt; 5 MB (413), POST /documents qua JSON cũng phải chặn chuỗi content khổng lồ (5.5 MB) bằng 413 hoặc 400 để chống làm đầy D1 SQLite.
+  • Hướng khắc phục : Thêm bodyLimit middleware trong src/app.ts (VD: maxSize: 2 * 1024 * 1024) và z.string().min(1).max(1_000_000) cho trường content trong document.validator.ts.</failure></testcase><testcase classname="test_07_boundary_security" name="test_tc_bnd_02_upload_5mb_cap_and_docx_zip_bomb_protection" time="0.968"><failure message="AssertionError: POST /api/v1/documents/import: nhận HTTP 400, kỳ vọng 413. Body={&quot;type&quot;:&quot;https://lexide.local/problems/invalid-document-file&quot;,&quot;title&quot;:&quot;Invalid Document File&quot;,&quot;status&quot;:400,&quot;detail&quot;:&quot;DOCX archive is missing word/document.xml or exceeds size limit.&quot;,&quot;instance&quot;:&quot;/api/v1/documents/import&quot;,&quot;correlation_id&quot;:&quot;d719871d-f819-4b16-b404-1f06dd7214f7&quot;,&quot;code&quot;:&quot;INVALID_DOCUMENT_FILE&quot;}">project\tests\integration\test_07_boundary_security.py:106: in test_tc_bnd_02_upload_5mb_cap_and_docx_zip_bomb_protection
+    openapi.assert_problem(res_bomb, "/api/v1/documents/import", "post", 413, "PAYLOAD_TOO_LARGE")
+project\tests\integration\helpers\openapi_validator.py:147: in assert_problem
+    payload = self.assert_response(response, path_template, method, expected_status)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+project\tests\integration\helpers\openapi_validator.py:88: in assert_response
+    assert response.status_code == expected_status, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: POST /api/v1/documents/import: nhận HTTP 400, kỳ vọng 413. Body={"type":"https://lexide.local/problems/invalid-document-file","title":"Invalid Document File","status":400,"detail":"DOCX archive is missing word/document.xml or exceeds size limit.","instance":"/api/v1/documents/import","correlation_id":"d719871d-f819-4b16-b404-1f06dd7214f7","code":"INVALID_DOCUMENT_FILE"}
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-BND-02] Chặn tệp tải lên &gt; 5 MB và chống tấn công DOCX Zip Bomb (nén 15 KB nhưng XML giải nén &gt; 10 MB) với 413
+  • Nhóm kiểm thử   : Nhóm 7: Boundary, Upload Abuse &amp; Security Headers
+  • Module nghi vấn : Multipart Upload Cap &amp; DOCX Decompression Bomb Guard
+  • Vị trí mã nguồn : project/backend/src/lib/docx.ts:69-75 &amp; src/controllers/document.controller.ts:141-147
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Theo OpenAPI (413 PAYLOAD_TOO_LARGE) và nhánh catch UploadTooLargeError tại document.controller.ts:145, DOCX có word/document.xml giải nén &gt; 10 MB phải trả 413 PAYLOAD_TOO_LARGE thay vì 400 INVALID_DOCUMENT_FILE.
+  • Hướng khắc phục : Tại src/lib/docx.ts:70-74, tách kiểm tra file.originalSize &gt; MAX_DOCX_XML_BYTES để ném UploadTooLargeError (kích hoạt nhánh 413 tại document.controller.ts:145 hiện đang là dead code) thay vì ném Error chung.</failure></testcase><testcase classname="test_07_boundary_security" name="test_tc_bnd_03_fake_docx_magic_bytes_and_missing_document_xml_rejected" time="0.888" /><testcase classname="test_07_boundary_security" name="test_tc_bnd_04_vietnamese_legal_outline_nfc_vs_nfd_unicode_consistency" time="0.929"><failure message="AssertionError: LỖI PARSER UNICODE TỔ HỢP (NFD): Bản NFC tách được (Điều=1, Điểm=2) nhưng bản NFD chỉ tách được (Điều=0, Điểm=0)!&#10;assert (0 == 1)">project\tests\integration\test_07_boundary_security.py:181: in test_tc_bnd_04_vietnamese_legal_outline_nfc_vs_nfd_unicode_consistency
+    assert (
+E   AssertionError: LỖI PARSER UNICODE TỔ HỢP (NFD): Bản NFC tách được (Điều=1, Điểm=2) nhưng bản NFD chỉ tách được (Điều=0, Điểm=0)!
+E   assert (0 == 1)
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-BND-04] Parser mục lục văn bản luật xử lý nhất quán tiếng Việt Unicode dựng sẵn (NFC) và tổ hợp (NFD), điểm đ)
+  • Nhóm kiểm thử   : Nhóm 7: Boundary, Upload Abuse &amp; Security Headers
+  • Module nghi vấn : Vietnamese Legal Outline Parser (Unicode Normalization)
+  • Vị trí mã nguồn : project/backend/src/lib/outline.ts
+  • Độ nghiêm trọng : MEDIUM
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Văn bản luật copy từ nguồn cũ dùng bảng mã Unicode tổ hợp (NFD) phải tách được cùng số Chương/Điều/Khoản/Điểm như Unicode dựng sẵn (NFC).
+  • Hướng khắc phục : Chuẩn hóa chuỗi đầu vào bằng content.normalize('NFC') ở đầu hàm parseVietnameseOutline trong src/lib/outline.ts.</failure></testcase><testcase classname="test_07_boundary_security" name="test_tc_bnd_05_token_responses_include_no_store_and_nosniff_security_headers" time="0.425"><failure message="AssertionError: THIẾU SECURITY HEADERS TRÊN RESPONSE CHỨA TOKEN (RỦI RO R7): Cache-Control='', X-Content-Type-Options=''!&#10;assert ('no-store' in '')">project\tests\integration\test_07_boundary_security.py:215: in test_tc_bnd_05_token_responses_include_no_store_and_nosniff_security_headers
+    assert "no-store" in cc and xcto == "nosniff", (
+E   AssertionError: THIẾU SECURITY HEADERS TRÊN RESPONSE CHỨA TOKEN (RỦI RO R7): Cache-Control='', X-Content-Type-Options=''!
+E   assert ('no-store' in '')
+------------------- CHẨN ĐOÁN MODULE &amp; MỨC ĐỘ NGHIÊM TRỌNG --------------------
+
+[CHẨN ĐOÁN LỖI TỰ ĐỘNG - TC-BND-05] [Săn thiếu sót BUG-11b / Rủi ro R7] Response cấp Token (/auth/login, /auth/refresh) phải có Cache-Control: no-store và X-Content-Type-Options: nosniff
+  • Nhóm kiểm thử   : Nhóm 7: Boundary, Upload Abuse &amp; Security Headers
+  • Module nghi vấn : Auth Token Response Security Headers
+  • Vị trí mã nguồn : project/backend/src/views/auth.view.ts &amp; src/app.ts
+  • Độ nghiêm trọng : LOW
+  • Khuyến nghị xử lý: GIA HẠN ĐƯỢC (Lên kế hoạch v1.1)
+  • Kỳ vọng hợp đồng: Theo chuẩn RFC 6749 §5.1 và SECURITY-REVIEW R7, response trả access_token/refresh_token bắt buộc có Cache-Control: no-store và X-Content-Type-Options: nosniff.
+  • Hướng khắc phục : Thêm secureHeaders() từ 'hono/secure-headers' trong src/app.ts và gắn header 'Cache-Control: no-store' trong renderTokenPair (src/views/auth.view.ts).</failure></testcase><testcase classname="test_08_auth_ratelimit" name="test_tc_auth_01_forged_jwt_algorithms_and_tampered_payloads_rejected" time="1.545" /><testcase classname="test_08_auth_ratelimit" name="test_tc_auth_02_refresh_token_reuse_revokes_entire_family_in_d1" time="0.958" /><testcase classname="test_08_auth_ratelimit" name="test_tc_auth_03_expired_refresh_token_and_deleted_user_graceful_401" time="1.164" /><testcase classname="test_08_auth_ratelimit" name="test_tc_auth_04_real_rate_limiter_enforces_429_and_resists_xff_spoofing" time="2.678" /></testsuite></testsuites>
