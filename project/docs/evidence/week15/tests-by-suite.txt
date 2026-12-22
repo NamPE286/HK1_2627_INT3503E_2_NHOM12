@@ -1,0 +1,18 @@
+Số đo theo từng bộ test (bun test --reporter=junit, 22/12/2026, Apple M4). ms = tổng thời gian các test, không tính khởi động.
+file                                            test assert  fail       ms
+# backend
+tests/unit.test.ts                                 4     10     0     87.1
+tests/security.test.ts                             6     36     0    467.8
+tests/mvc-layers.test.ts                           1      1     0      2.1
+tests/contract.test.ts                             3     55     0    202.7
+tests/integration.test.ts                          9     56     0    574.1
+TỔNG                                              23    158     0   1333.8
+# frontend
+tests/api-ai-review.test.ts                        2     48     0      1.8
+tests/ai-review-ui.test.ts                         3     54     0      4.8
+tests/ide-enhancements.test.ts                     2     15     0      3.3
+worker/frontend.test.ts                            2      5     0      0.3
+TỔNG                                               9    122     0     10.1
+# lỗi đang mở, đỏ có chủ đích
+tests/known-bugs/known-bugs.test.ts                5      5     5    296.1
+TỔNG                                               5      5     5    296.1

@@ -29,7 +29,7 @@ Bộ cũ có 66 test backend, tất cả đều xanh, nhưng để lọt 5 lỗi
 | **Lỗi đang mở** | Hành vi đúng mà server **chưa đạt** | `known-bugs/known-bugs.test.ts` | **0/5 (đỏ có chủ đích)** |
 | Frontend | Store, API client, diff, Worker | `bun test` | 9/9 |
 
-Coverage theo tầng nằm ở `evidence/week15/coverage-by-layer.txt`. Gộp theo số dòng thì backend đạt 93,1%; con số 96,64% dưới đây là số `bun` in ra, tính trung bình theo file.
+Số phép kiểm tra và thời gian của từng bộ test nằm ở `evidence/week15/tests-by-suite.txt`: backend 158, frontend 122, cộng E2E 62 là 342. Coverage theo tầng nằm ở `evidence/week15/coverage-by-layer.txt`. Gộp theo số dòng thì backend đạt 93,1%; con số 96,64% dưới đây là số `bun` in ra, tính trung bình theo file.
 
 Coverage theo dòng: backend **96,64%** (bộ cũ 97,70%), frontend **70,95%** (bộ cũ 85,02%).
 
