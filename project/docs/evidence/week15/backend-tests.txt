@@ -1,60 +1,62 @@
+$ bun test --path-ignore-patterns '**/known-bugs/**' tests/ --coverage
 bun test v1.3.13 (bf2e2cec)
 
-tests/app.test.ts:
-
 tests/security.test.ts:
-
-tests/documents-issue14.test.ts:
-
-tests/ai-review.test.ts:
+Using secrets defined in .dev.vars
 
 tests/contract.test.ts:
------------------------------------------|---------|---------|-------------------
-File                                     | % Funcs | % Lines | Uncovered Line #s
------------------------------------------|---------|---------|-------------------
-All files                                |   98.89 |   97.70 |
- src/app.ts                              |  100.00 |  100.00 | 
- src/controllers/auth.controller.ts      |  100.00 |   97.39 | 127,132
- src/controllers/document.controller.ts  |  100.00 |   97.80 | 119,126,138,146,222
- src/controllers/idempotency.ts          |  100.00 |  100.00 | 
- src/controllers/system.controller.ts    |  100.00 |   72.00 | 24-30
- src/controllers/workspace.controller.ts |  100.00 |   98.55 | 
- src/index.ts                            |  100.00 |  100.00 | 
- src/lib/ai-client.ts                    |   91.67 |   95.42 | 124,135-138,142
- src/lib/crypto.ts                       |  100.00 |   96.91 | 56-57
- src/lib/cursor.ts                       |  100.00 |   97.56 | 
- src/lib/docx.ts                         |  100.00 |   95.00 | 52-53,56-57
- src/lib/hash.ts                         |  100.00 |  100.00 | 
- src/lib/logger.ts                       |  100.00 |  100.00 | 
- src/lib/outline.ts                      |  100.00 |  100.00 | 
- src/middlewares/error-handler.ts        |  100.00 |  100.00 | 
- src/middlewares/guards.ts               |  100.00 |   93.46 | 65-71
- src/middlewares/validate.ts             |  100.00 |  100.00 | 
- src/models/document.model.ts            |  100.00 |   97.71 | 89-90
- src/models/idempotency.model.ts         |  100.00 |  100.00 | 
- src/models/refresh-token.model.ts       |  100.00 |  100.00 | 
- src/models/system.model.ts              |  100.00 |  100.00 | 
- src/models/user.model.ts                |  100.00 |  100.00 | 
- src/models/workspace.model.ts           |  100.00 |  100.00 | 
- src/routes/auth.routes.ts               |  100.00 |  100.00 | 
- src/routes/document.routes.ts           |  100.00 |  100.00 | 
- src/routes/index.ts                     |  100.00 |  100.00 | 
- src/routes/system.routes.ts             |  100.00 |  100.00 | 
- src/routes/workspace.routes.ts          |  100.00 |  100.00 | 
- src/validators/auth.validator.ts        |  100.00 |  100.00 | 
- src/validators/common.validator.ts      |  100.00 |  100.00 | 
- src/validators/document.validator.ts    |  100.00 |  100.00 | 
- src/validators/workspace.validator.ts   |  100.00 |  100.00 | 
- src/views/auth.view.ts                  |  100.00 |  100.00 | 
- src/views/common.view.ts                |  100.00 |  100.00 | 
- src/views/document.view.ts              |  100.00 |  100.00 | 
- src/views/problem.view.ts               |  100.00 |  100.00 | 
- src/views/system.view.ts                |  100.00 |  100.00 | 
- src/views/workspace.view.ts             |  100.00 |  100.00 | 
- tests/helpers/cf-mocks.ts               |   65.00 |   68.66 | 27-29,45-51,54,67,71-79
------------------------------------------|---------|---------|-------------------
 
- 64 pass
+tests/integration.test.ts:
+-------------------------------------------|---------|---------|-------------------
+File                                       | % Funcs | % Lines | Uncovered Line #s
+-------------------------------------------|---------|---------|-------------------
+All files                                  |   97.54 |   96.64 |
+ src/app.ts                                |  100.00 |  100.00 | 
+ src/controllers/auth.controller.ts        |  100.00 |   91.30 | 55,81-85,114,127,132
+ src/controllers/document.controller.ts    |  100.00 |   87.55 | 113,119,126,138,146,157,222,249,251-254,265-280,309-313
+ src/controllers/document.v2.controller.ts |  100.00 |  100.00 | 
+ src/controllers/idempotency.ts            |  100.00 |  100.00 | 
+ src/controllers/system.controller.ts      |  100.00 |   72.00 | 24-30
+ src/controllers/workspace.controller.ts   |   88.89 |   81.69 | 46-52,54-58
+ src/index.ts                              |  100.00 |  100.00 | 
+ src/lib/ai-client.ts                      |   61.54 |   85.81 | 97-106,110,124,135-138,142,186,193-195
+ src/lib/crypto.ts                         |  100.00 |   96.91 | 56-57
+ src/lib/cursor.ts                         |  100.00 |   87.80 | 19,33-36
+ src/lib/docx.ts                           |  100.00 |   93.75 | 52-53,56-57
+ src/lib/hash.ts                           |  100.00 |  100.00 | 
+ src/lib/logger.ts                         |  100.00 |  100.00 | 
+ src/lib/outline.ts                        |  100.00 |   96.40 | 59-62
+ src/lib/version.ts                        |  100.00 |  100.00 | 
+ src/middlewares/deprecation.ts            |  100.00 |  100.00 | 
+ src/middlewares/error-handler.ts          |   80.00 |   96.00 | 
+ src/middlewares/guards.ts                 |  100.00 |   84.11 | 13-14,65-71,76,79-85
+ src/middlewares/validate.ts               |  100.00 |  100.00 | 
+ src/models/document.model.ts              |   94.74 |   93.53 | 167,223-230
+ src/models/idempotency.model.ts           |  100.00 |  100.00 | 
+ src/models/refresh-token.model.ts         |  100.00 |  100.00 | 
+ src/models/system.model.ts                |  100.00 |  100.00 | 
+ src/models/user.model.ts                  |  100.00 |   96.43 | 
+ src/models/workspace.model.ts             |   83.33 |   98.57 | 
+ src/routes/auth.routes.ts                 |  100.00 |  100.00 | 
+ src/routes/document.routes.ts             |  100.00 |   96.49 | 59
+ src/routes/document.v2.routes.ts          |  100.00 |  100.00 | 
+ src/routes/index.ts                       |  100.00 |  100.00 | 
+ src/routes/system.routes.ts               |  100.00 |  100.00 | 
+ src/routes/workspace.routes.ts            |   85.71 |   97.22 | 
+ src/validators/auth.validator.ts          |  100.00 |  100.00 | 
+ src/validators/common.validator.ts        |  100.00 |  100.00 | 
+ src/validators/document.validator.ts      |  100.00 |  100.00 | 
+ src/validators/workspace.validator.ts     |  100.00 |  100.00 | 
+ src/views/auth.view.ts                    |  100.00 |  100.00 | 
+ src/views/common.view.ts                  |  100.00 |  100.00 | 
+ src/views/document.view.ts                |  100.00 |  100.00 | 
+ src/views/problem.view.ts                 |  100.00 |  100.00 | 
+ src/views/system.view.ts                  |  100.00 |  100.00 | 
+ src/views/workspace.view.ts               |  100.00 |  100.00 | 
+ tests/helpers/api.ts                      |  100.00 |  100.00 | 
+-------------------------------------------|---------|---------|-------------------
+
+ 23 pass
  0 fail
- 1262 expect() calls
-Ran 64 tests across 11 files. [2.40s]
+ 158 expect() calls
+Ran 23 tests across 5 files. [1.93s]

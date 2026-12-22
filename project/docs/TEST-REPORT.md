@@ -1,59 +1,67 @@
 # Test Report — LexIDE (Tuần 15)
 
-Ngày chạy: 15/12/2026 · Máy: Apple M4 (10 nhân, 16 GB), macOS (Darwin 27) · Bun 1.3.13 · Wrangler 4.170.0
+Ngày chạy: 22/12/2026 · Máy: Apple M4 (10 nhân, 16 GB) · Bun 1.3.13 · k6 2.4.0 · Bộ test viết theo slide **B8 – API Testing**.
 
-## Cách chạy lại
+## 1. Audit bộ test cũ: vì sao 100% pass mà vẫn có vấn đề
+
+Bộ cũ có 66 test backend, tất cả đều xanh, nhưng để lọt 5 lỗi thật (mục 3).
+
+| Vấn đề | Slide B8 | Đã xử lý |
+|---|---|---|
+| Chạy trên D1 **giả lập** bằng `bun:sqlite`, không có giới hạn 50 byte của `LIKE` như D1 thật | tr. 31, bài học ④ "mock giống thật nhưng test vẫn xanh" | Bỏ mock, chạy trên D1 + KV thật của `workerd` (`tests/helpers/api.ts`) |
+| Chỉ thử đồng thời với `PUT`; chưa thử `Idempotency-Key`, refresh token, đăng ký | tr. 31, bài học ② | Thêm vào `known-bugs.test.ts` |
+| Contract test không phát hiện server trả **thừa** field (vd `password_hash`) | tr. 11, sự cố #2 | Test cấm field ngoài spec, và có test kiểm chính bộ kiểm này |
+| Collection Newman gần như chỉ có happy path | tr. 32, anti-pattern ① | Thêm folder `04b. Error cases` (400, 404, 401) |
+| Load test không có think time, không có ngưỡng pass/fail | tr. 27, 35 | Thêm k6 có user flow, think time và threshold |
+| Nhiều test trùng nhau, một test dài tới 180 dòng, khó giải thích | — | Backend 66 → 23 test, frontend 23 → 9 |
+
+## 2. Kết quả theo tầng
+
+| Tầng (slide tr. 4–5) | Câu hỏi | File / công cụ | Kết quả |
+|---|---|---|---|
+| ① Unit | Hàm tính đúng chưa? | `unit.test.ts` | 4/4 |
+| ② Integration | Endpoint + DB thật có đúng 3 lớp Protocol, Schema, Business rule? | `integration.test.ts` | 9/9 |
+| ③ Contract | Server có đúng với `openapi.yaml`? | `contract.test.ts` + `redocly lint` + `contract-diff.ts` | 3/3, lint hợp lệ |
+| Security | Kẻ tấn công có vào được không? | `security.test.ts` (S1–S5) | 6/6 |
+| Kiến trúc | SQL có chỉ nằm trong `models/`? | `mvc-layers.test.ts` | 1/1 |
+| ④ E2E | Một user journey có chạy trên server thật? | Newman; `e2e.sh` | 29/29 request, 62/62 assertion; `e2e.sh` pass |
+| ⑤ Performance | Chịu được bao nhiêu tải trước khi vượt SLO? | k6 | Xem [`PERFORMANCE-REPORT.md`](./PERFORMANCE-REPORT.md) mục 5 |
+| **Lỗi đang mở** | Hành vi đúng mà server **chưa đạt** | `known-bugs/known-bugs.test.ts` | **0/5 (đỏ có chủ đích)** |
+| Frontend | Store, API client, diff, Worker | `bun test` | 9/9 |
+
+Coverage theo tầng nằm ở `evidence/week15/coverage-by-layer.txt`. Gộp theo số dòng thì backend đạt 93,1%; con số 96,64% dưới đây là số `bun` in ra, tính trung bình theo file.
+
+Coverage theo dòng: backend **96,64%** (bộ cũ 97,70%), frontend **70,95%** (bộ cũ 85,02%).
+
+**Test xanh có đáng tin không?** Nhóm cố tình phá code ở 8 chỗ trên một bản sao, bộ test bắt được cả 8: quay lại `SELECT *`, bỏ lọc workspace (IDOR), không bắt xung đột ghi, sai điều kiện con trỏ phân trang, cho VIEWER ghi, tin `X-Forwarded-For`, lộ `password_hash`, không thu hồi chuỗi refresh token.
+
+## 3. Lỗi đang mở
+
+Chạy `bun run test:bugs` trong `backend/`. Các test này đỏ ở cả 3 lần chạy liên tiếp. CI có chạy nhưng không chặn deploy.
+
+| # | Tình huống | Mong đợi | Thực tế | Nguyên nhân | Hướng sửa |
+|---|---|---|---|---|---|
+| BUG-1 | 3 `POST /documents` đồng thời, cùng `Idempotency-Key` | 1 văn bản | 3 văn bản | Kiểm tra key rồi mới ghi; `INSERT OR IGNORE` nuốt mất xung đột | Bỏ `OR IGNORE` để batch rollback, sau đó trả lại response đã lưu |
+| BUG-2 | 3 lần refresh đồng thời cùng một token | 1 lần `200` | 3 lần `200` | Không xem `UPDATE … WHERE revoked = 0` có đổi dòng nào không | Kiểm `meta.changes === 1` rồi mới cấp token |
+| BUG-3 | 3 lần đăng ký đồng thời cùng email | `201, 409, 409` | `201, 500, 500` | Không bắt lỗi `UNIQUE` | Bắt lỗi và trả `409 EMAIL_EXISTS` |
+| BUG-4 | `?q=` dài hơn 48 byte (khoảng 40 ký tự tiếng Việt), spec cho phép 200 ký tự | `200` | `500` | D1 giới hạn mẫu `LIKE` 50 byte | Dùng `instr(lower(title), lower(?))` |
+| BUG-5 | `?q=%`, `?q=_`, `?q=` ký tự NUL | Tìm đúng ký tự | Trả về mọi văn bản | Không escape ký tự đại diện | Dự kiến hết khi đổi sang `instr` ở BUG-4 |
+
+## 4. Chưa được kiểm thử
+
+1. **D1 và rate limiter trên production.** Test chạy trên `workerd` local, chưa đo độ trễ mạng và rate limit theo từng PoP.
+2. **Soak test.** Kịch bản có sẵn (`run-k6.sh soak`, 30 phút) nhưng chưa chạy, nên chưa kết luận được về rò rỉ bộ nhớ.
+3. **Chất lượng nội dung AI.** Chỉ kiểm hợp đồng và cách xử lý khi LLM lỗi.
+4. **Giao diện trên trình duyệt thật.** Chưa có Playwright; kiểm tay theo `DEMO-RUNBOOK.md`.
+
+## 5. Chạy lại
 
 ```bash
-./project/scripts/test-report.sh            # unit + integration + contract + security, kèm coverage và OpenAPI lint
-./project/scripts/test-report.sh security   # chỉ bộ security, in từng ca
-./project/scripts/run-local-evidence.sh     # E2E: Newman trên wrangler dev + D1 local, có audit log
-./project/scripts/load/run-load.sh          # performance (xem PERFORMANCE-REPORT.md)
-./project/scripts/load/run-load.sh compare  # GET /documents trước/sau khi sửa SELECT *
+cd project/backend && bun run test             # 23 test, khoảng 2 giây
+cd project/backend && bun run test:bugs        # 5 lỗi đang mở (đỏ)
+./project/scripts/test-report.sh               # tất cả, kèm coverage và lint
+./project/scripts/run-local-evidence.sh        # E2E bằng Newman
+./project/scripts/load/run-k6.sh load          # k6: smoke | load | stress | spike | soak
 ```
 
-Log thô: `docs/evidence/week15/backend-tests.txt`, `frontend-tests.txt`, `security-tests.txt`, `openapi-lint.txt`.
-
-## 1. Tổng quan kết quả
-
-| Loại | Công cụ | Phạm vi | Kết quả |
-|---|---|---|---|
-| Unit | `bun test` | crypto, hash, outline parser, docx parser, AI client, cursor | **pass** |
-| Integration (in-process) | `bun test` + D1 giả lập bằng SQLite (`tests/helpers/cf-mocks.ts`) | Toàn bộ route qua `app.request()` | **pass** |
-| Contract | `contract.test.ts` + Ajv so với `openapi.yaml` | 22 response của 18 operation khớp schema; `redocly lint` hợp lệ | **pass** |
-| Security | `security.test.ts` (mới, tuần 15) | AuthN, IDOR, VIEWER, race PUT, validation, SQLi, rò rỉ bí mật, rate limit | **10/10 pass** |
-| **Backend tổng** | | 11 file | **64 pass / 0 fail · 1 262 assertion** |
-| Frontend | `bun test worker/ tests/` | Worker `/config.json`, API client, AI review UI, diff phiên bản | **23 pass / 0 fail · 214 assertion** |
-| E2E | Newman + `wrangler dev` + D1 local | 24 request (23 backend + 1 frontend), mọi route × method | **24/24 request, 46/46 assertion, 0 fail** |
-| E2E audit | `audit-newman-logs.mjs` | Lỗi theo Problem Details, log đủ 23/23 request, log không chứa credential | **pass** |
-
-## 2. Test coverage
-
-| Thành phần | % Functions | % Lines |
-|---|---|---|
-| **Backend (`src/`)** | **98.89** | **97.70** |
-| Frontend (`src/lib/*.ts`, `worker/`) | 84.17 | 85.02 |
-
-Backend — các file chưa đạt 100 % dòng:
-
-| File | % Lines | Dòng chưa chạy | Lý do |
-|---|---|---|---|
-| `controllers/system.controller.ts` | 72.00 | 24–30 | `/ready` trả 503 khi D1/KV lỗi — cần làm hỏng binding |
-| `middlewares/guards.ts` | 93.46 | 65–71 | Nhánh `requireWorkspaceAccess` khi không có `claims` — không thể xảy ra vì `requireAuth` luôn chạy trước (code phòng thủ) |
-| `lib/ai-client.ts` | 95.42 | 124, 135–142 | Provider trả envelope không phải object, hoặc `content` dạng mảng parts (định dạng ít gặp của OpenAI-compatible API) |
-| `lib/docx.ts` | 95.00 | 52–57 | Thẻ `<w:br>`, `<w:cr>`, `<w:tab>` (xuống dòng/tab trong run) — fixture .docx chưa có |
-| `controllers/document.controller.ts` | 97.80 | 119, 126, 138, 146, 222 | Import: thiếu field `file`, field metadata sai trong multipart, file vượt giới hạn khi giải nén; nhánh lỗi DB khác conflict khi PUT |
-| `controllers/auth.controller.ts` | 97.39 | 127, 132 | Refresh token đã hết hạn; user đã bị xoá nhưng refresh token còn |
-
-## 3. Phần chưa được kiểm thử (và vì sao)
-
-1. **Component Svelte (`.svelte`)** — `bun test` không nạp được Svelte; coverage frontend chỉ đo logic TS (`src/lib`) và Worker. Giao diện được kiểm tra thủ công theo `DEMO-RUNBOOK.md`. Hướng tiếp: Playwright cho luồng login → mở văn bản → AI review.
-2. **`frontend/src/lib/api.ts` (61 % dòng)** — các hàm gọi API mỏng (wrapper `fetch`) không có test riêng; đã được kiểm gián tiếp qua E2E Newman ở phía backend.
-3. **LLM thật** — test AI review dùng mock; E2E local trả 503 `AI_UNAVAILABLE` vì không cấu hình khoá. Chỉ kiểm hợp đồng, không kiểm chất lượng nội dung AI.
-4. **Môi trường production (Cloudflare edge, D1 thật)** — test in-process dùng SQLite trong bộ nhớ; E2E và load test chạy trên `workerd` local. Hành vi phân tán của Rate Limiting binding (đếm theo từng PoP) không tái hiện được local.
-5. **Đồng thời ghi cùng một document trên D1 thật**: đã có test race 2 PUT song song trên SQLite in-memory (`security.test.ts` S2, kỳ vọng một `200` và một `409`) và load test `write` (0% lỗi 5xx sau bản sửa `04bb05d`). Chưa kiểm trên D1 production, nơi ghi được tuần tự hóa ở phía Cloudflare.
-
-## 4. Ghi chú về lần chạy
-
-- Lần chạy frontend đầu tiên báo 2 lỗi `esbuild: The service is no longer running` khi chạy cùng lúc với bộ backend; chạy lại riêng (`bun run test`) → 23/23 pass. Đây là lỗi môi trường của esbuild, không phải lỗi test.
-- Khi chạy E2E phát hiện commit `928e8e6` (rút gọn collection Postman) đã làm mất test cấp collection *"Backend error follows Problem Details"* khiến bước audit fail. Đã khôi phục ở commit `25efc84` và nới điều kiện bắt buộc có response 401 ở `f3125d5`.
+Log thô: `docs/evidence/week15/*.txt` và `docs/evidence/week15/k6/`.

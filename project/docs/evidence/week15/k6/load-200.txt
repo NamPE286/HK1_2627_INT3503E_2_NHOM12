@@ -1,0 +1,48 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:list}
+    ✓ 'p(95)<300' p(95)=78.06ms
+
+    http_req_duration{name:read}
+    ✓ 'p(95)<300' p(95)=79.55ms
+
+    http_req_duration{name:update}
+    ✓ 'p(95)<500' p(95)=87.52ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 9372    168.147741/s
+    checks_succeeded...: 100.00% 9372 out of 9372
+    checks_failed......: 0.00%   0 out of 9372
+
+    ✓ danh sách đủ 5 văn bản
+    ✓ mở được nội dung
+    ✓ lưu thành phiên bản mới
+
+    HTTP
+    http_req_duration..............: med=6.89ms  p(95)=101.64ms p(99)=142.67ms max=279.31ms
+      { expected_response:true }...: med=6.89ms  p(95)=101.64ms p(99)=142.67ms max=279.31ms
+      { name:list }................: med=4.34ms  p(95)=78.06ms  p(99)=122.71ms max=161.72ms
+      { name:read }................: med=6.27ms  p(95)=79.55ms  p(99)=128.63ms max=159.88ms
+      { name:update }..............: med=11.68ms p(95)=87.52ms  p(99)=150.21ms max=247.91ms
+    http_req_failed................: 0.00%  0 out of 10972
+    http_reqs......................: 10972  196.854141/s
+
+    EXECUTION
+    iteration_duration.............: med=1.02s   p(95)=1.47s    p(99)=1.56s    max=2.59s   
+    iterations.....................: 9372   168.147741/s
+    vus............................: 22     min=20         max=200
+    vus_max........................: 200    min=200        max=200
+
+    NETWORK
+    data_received..................: 703 MB 13 MB/s
+    data_sent......................: 108 MB 1.9 MB/s
+
+
+

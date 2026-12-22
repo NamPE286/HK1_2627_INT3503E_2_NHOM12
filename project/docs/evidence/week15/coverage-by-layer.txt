@@ -1,0 +1,11 @@
+Coverage theo số dòng của từng tầng backend (bun test --coverage --coverage-reporter=lcov, 22/12/2026)
+tầng          chạy/tổng   %
+middlewares    131/149   87.9
+routes         142/145   97.9
+models         268/279   96.1
+src/*.ts        36/36    100.0
+validators     107/107   100.0
+lib            466/505   92.3
+controllers    481/545   88.3
+views          181/181   100.0
+TỔNG        1812/1947  93.1

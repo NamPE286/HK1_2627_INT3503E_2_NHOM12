@@ -1,8 +1,9 @@
 bun test v1.3.13 (bf2e2cec)
 
 tests/security.test.ts:
+Using secrets defined in .dev.vars
 
- 10 pass
+ 6 pass
  0 fail
- 97 expect() calls
-Ran 10 tests across 1 file. [538.00ms]
+ 36 expect() calls
+Ran 6 tests across 1 file. [920.00ms]

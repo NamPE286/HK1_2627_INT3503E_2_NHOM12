@@ -5,7 +5,7 @@
 | **Base URL (production)** | `https://lexide-backend.nampe.workers.dev` |
 | **Base URL (local)** | `http://localhost:8080` (`cd project && npm run dev:seed`) |
 | **Hợp đồng** | [`backend/contracts/openapi.yaml`](../backend/contracts/openapi.yaml) (OpenAPI 3.1) · bản HTML tra cứu offline: [`docs/api/index.html`](./api/index.html) (`bun run contracts:docs`) |
-| **Bộ request mẫu** | Postman [`postman/`](../postman/) (24 request) · Yaak [`yaak/`](../yaak/) |
+| **Bộ request mẫu** | Postman [`postman/`](../postman/) (29 request, có folder `04c. v2`) · Yaak [`yaak/`](../yaak/) |
 | **Phiên bản** | `v1` (`info.version` 1.0.0, trả về trong header `X-API-Version` của mọi response) · chính sách thay đổi: [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md) |
 
 ## 1. Giá trị cho API consumer
@@ -107,14 +107,16 @@ POST /api/v1/documents/{id}/ai-review
 
 ## 6. Hướng phát triển & mô hình cung cấp dịch vụ
 
-**Hướng phát triển:** (1) v2 tách `content` khỏi metadata, có hỗ trợ ETag (xem LIFECYCLE-PLAN §2); (2) webhook `document.updated` cho hệ thống bên ngoài; (3) API key cho tích hợp server-to-server, không cần đăng nhập người dùng; (4) tìm kiếm toàn văn theo Điều/Khoản; (5) SDK TypeScript sinh tự động từ OpenAPI.
+**Hướng phát triển:** (1) mở rộng v2 (hiện có 2 route đọc, xem LIFECYCLE-PLAN §2) và chuyển Web IDE sang v2; (2) webhook `document.updated` cho hệ thống bên ngoài; (3) API key cho tích hợp server-to-server, không cần đăng nhập người dùng; (4) tìm kiếm toàn văn theo Điều/Khoản; (5) SDK TypeScript sinh tự động từ OpenAPI.
 
-**Mô hình cung cấp nếu mở public (đề xuất):**
+**Mô hình giá nếu mở public (đề xuất, chưa thu phí):** Freemium kết hợp Tiered subscription. Theo ma trận chọn mô hình ở bài B13 (tr. 12), API là sản phẩm duy nhất và dữ liệu chưa hiếm (văn bản luật là công khai) thì hợp với hai mô hình này.
 
-| Gói | Giới hạn | Đối tượng |
-|---|---|---|
-| Free | 300 req/phút, 1 workspace, 20 lượt AI review/ngày | Sinh viên, thử nghiệm |
-| Team | 3 000 req/phút, không giới hạn workspace, 500 lượt AI review/ngày, SLA 99,5% | Vụ pháp chế, văn phòng luật |
-| Enterprise | Tự triển khai trên tài khoản Cloudflare riêng, chọn LLM riêng | Cơ quan nhà nước (yêu cầu dữ liệu không rời hạ tầng) |
+| Gói | Giá | Giới hạn | Đối tượng |
+|---|---|---|---|
+| Free | $0 | 300 req/phút, 1 workspace, 20 lượt AI review/ngày | Sinh viên, thử nghiệm |
+| Team | $149/tháng | 3 000 req/phút, không giới hạn workspace, 500 lượt AI review/ngày, SLA 99,5% | Vụ pháp chế, văn phòng luật |
+| Enterprise | Thoả thuận | Tự triển khai trên tài khoản Cloudflare riêng, chọn LLM riêng | Cơ quan nhà nước (yêu cầu dữ liệu không rời hạ tầng) |
+
+**Kiểm tra giá Team:** chi phí biến đổi lớn nhất là AI. `gemini-3.5-flash-lite` có giá $0,30 / 1 triệu token vào và $2,50 / 1 triệu token ra ([trang giá Google](https://aistudio.google.com/docs/pricing), xem 22/12/2026). Giả định mỗi lượt dùng 10 000 token vào và 2 000 token ra (chưa đo thật) thì mỗi lượt tốn khoảng $0,008; dùng hết 500 lượt/ngày trong 30 ngày tốn khoảng $120, thấp hơn $149. Con số này chưa gồm phí Cloudflare và nhân sự.
 
 Giới hạn quota theo gói có thể làm bằng cách đổi khóa của `RATE_LIMITER` từ IP sang API key, kèm bộ đếm AI theo ngày trong KV.

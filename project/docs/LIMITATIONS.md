@@ -17,7 +17,7 @@ Tài liệu này tóm tắt ranh giới kiến trúc thực tế, các hạng m�
 | Hạng mục | Trạng thái | Bằng chứng |
 |---|---|---|
 | Khóa quyền ghi và AI cho `VIEWER` (`403`) | **Hoàn thành** | `requireWorkspaceWrite` (PR #23); test `security.test.ts` S2 |
-| Rà soát dự thảo bằng AI (1 lời gọi đồng bộ) | **Hoàn thành** | `POST /documents/{id}/ai-review` (#12), bảng PROBLEMS trên IDE (#15); `ai-review.test.ts` |
+| Rà soát dự thảo bằng AI (1 lời gọi đồng bộ) | **Hoàn thành** | `POST /documents/{id}/ai-review` (#12), bảng PROBLEMS trên IDE (#15); `integration.test.ts` |
 | Ghi đồng thời an toàn | **Hoàn thành** (tuần 15) | `409 EDIT_CONFLICT` (`04bb05d`) |
 
 Rủi ro bảo mật còn mở **R2–R7** (giới hạn kích thước `content`, TTL access token, CORS `*`, limiter dùng chung bucket, số vòng PBKDF2, security headers): xem bảng rủi ro trong [`SECURITY-REVIEW.md`](./SECURITY-REVIEW.md). Phần chưa được kiểm thử: xem [`TEST-REPORT.md`](./TEST-REPORT.md) §3.

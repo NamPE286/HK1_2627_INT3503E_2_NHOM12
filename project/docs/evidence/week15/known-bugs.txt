@@ -1,0 +1,109 @@
+$ bun test tests/known-bugs/
+bun test v1.3.13 (bf2e2cec)
+
+tests/known-bugs/known-bugs.test.ts:
+Using secrets defined in .dev.vars
+ 6 | const times = <T>(n: number, fn: () => Promise<T>) => Promise.all(Array.from({ length: n }, fn));
+ 7 | 
+ 8 | test("BUG-1 · 3 POST đồng thời cùng Idempotency-Key phải chỉ tạo 1 văn bản", async () => {
+ 9 |     const { h } = await newWorkspace();
+10 |     await times(3, () => call("POST", DOCS, { title: "T", kind: "DRAFT", content: "Điều 1." }, { ...h, "idempotency-key": "k" }));
+11 |     expect((await call("GET", DOCS, undefined, h)).body.items).toHaveLength(1);
+                                                                    ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 3
+
+      at <anonymous> (/Users/nambh/Desktop/uni/HK1_2627_INT3503E_2_NHOM12/project/backend/tests/known-bugs/known-bugs.test.ts:11:64)
+(fail) BUG-1 · 3 POST đồng thời cùng Idempotency-Key phải chỉ tạo 1 văn bản [96.77ms]
+12 | });
+13 | 
+14 | test("BUG-2 · 3 lần refresh đồng thời cùng một token: chỉ 1 lần được cấp token mới", async () => {
+15 |     const { refresh } = await newUser();
+16 |     const rs = await times(3, () => call("POST", "/api/v1/auth/refresh", { refresh_token: refresh }));
+17 |     expect(rs.filter((r) => r.status === 200)).toHaveLength(1);
+                                                    ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 3
+
+      at <anonymous> (/Users/nambh/Desktop/uni/HK1_2627_INT3503E_2_NHOM12/project/backend/tests/known-bugs/known-bugs.test.ts:17:48)
+(fail) BUG-2 · 3 lần refresh đồng thời cùng một token: chỉ 1 lần được cấp token mới [45.44ms]
+18 | });
+19 | 
+20 | test("BUG-3 · 3 lần đăng ký đồng thời cùng email: một 201, còn lại 409 (không 500)", async () => {
+21 |     const email = `race-${crypto.randomUUID()}@test.vn`;
+22 |     const rs = await times(3, () => call("POST", "/api/v1/auth/register", { email, password: PASSWORD, full_name: "R" }));
+23 |     expect(rs.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+                                                ^
+error: expect(received).toEqual(expected)
+
+@@ -2,4 +2,4 @@
+    201,
+-   409,
+-   409,
++   500,
++   500,
+  ]
+
+- Expected  - 2
++ Received  + 2
+
+      at <anonymous> (/Users/nambh/Desktop/uni/HK1_2627_INT3503E_2_NHOM12/project/backend/tests/known-bugs/known-bugs.test.ts:23:44)
+(fail) BUG-3 · 3 lần đăng ký đồng thời cùng email: một 201, còn lại 409 (không 500) [18.59ms]
+25 | 
+26 | test("BUG-4 · tìm kiếm dài (spec cho phép 200 ký tự) phải trả 200, không phải 500", async () => {
+27 |     const { h, addDoc } = await newWorkspace();
+28 |     await addDoc(); // phải có dữ liệu thì SQLite mới chạy LIKE
+29 |     const q = encodeURIComponent("xử phạt vi phạm hành chính trong lĩnh vực giao thông");
+30 |     expect((await call("GET", `${DOCS}?q=${q}`, undefined, h)).status).toBe(200);
+                                                                            ^
+error: expect(received).toBe(expected)
+
+Expected: 200
+Received: 500
+
+      at <anonymous> (/Users/nambh/Desktop/uni/HK1_2627_INT3503E_2_NHOM12/project/backend/tests/known-bugs/known-bugs.test.ts:30:72)
+(fail) BUG-4 · tìm kiếm dài (spec cho phép 200 ký tự) phải trả 200, không phải 500 [32.79ms]
+32 | 
+33 | test("BUG-5 · tìm %, _ hoặc ký tự NUL phải tìm đúng ký tự đó, không trả về mọi văn bản", async () => {
+34 |     const { h, addDoc } = await newWorkspace();
+35 |     await addDoc({ title: "Không có ký hiệu phần trăm" });
+36 |     for (const q of ["%", "_", "\u0000"])
+37 |         expect((await call("GET", `${DOCS}?q=${encodeURIComponent(q)}`, undefined, h)).body.items).toEqual([]);
+                                                                                                        ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   {
++     "article_count": 1,
++     "clause_count": 0,
++     "content_hash": "f20f989b4fe72f429c7206bc436d39b36bb880167d0c7e994e5556566ee75b35",
++     "created_at": "2026-12-22T13:24:56.304Z",
++     "doc_number": null,
++     "doc_type": null,
++     "id": "01a29ded-2d70-7779-9dbf-7de3482320af",
++     "issuing_body": null,
++     "kind": "DRAFT",
++     "point_count": 0,
++     "title": "Không có ký hiệu phần trăm",
++     "updated_at": "2026-12-22T13:24:56.304Z",
++     "version": 1,
++     "workspace_id": "76e5716a-ef3c-47aa-840e-9211deaf229e",
++   },
++ ]
+
+- Expected  - 1
++ Received  + 18
+
+      at <anonymous> (/Users/nambh/Desktop/uni/HK1_2627_INT3503E_2_NHOM12/project/backend/tests/known-bugs/known-bugs.test.ts:37:100)
+(fail) BUG-5 · tìm %, _ hoặc ký tự NUL phải tìm đúng ký tự đó, không trả về mọi văn bản [33.85ms]
+
+ 0 pass
+ 5 fail
+ 5 expect() calls
+Ran 5 tests across 1 file. [846.00ms]
+error: script "test:bugs" exited with code 1

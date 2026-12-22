@@ -1,5 +1,5 @@
 validating openapi.yaml...
-openapi.yaml: validated in 63ms
+openapi.yaml: validated in 67ms
 
 Woohoo! Your API description is valid. 🎉
 

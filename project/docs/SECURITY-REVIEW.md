@@ -2,7 +2,7 @@
 
 Phạm vi: `lexide-backend` (Cloudflare Worker, Hono, D1, KV) — 18 operation trong `contracts/openapi.yaml`.
 Phương pháp: đọc mã nguồn guard/controller/model + **kiểm thử tấn công tự động** trong
-[`backend/tests/security.test.ts`](../backend/tests/security.test.ts) (10 test, 97 assertion) + audit log Newman.
+[`backend/tests/security.test.ts`](../backend/tests/security.test.ts) (6 test, 36 assertion) + audit log Newman.
 
 Chạy lại:
 
@@ -23,7 +23,7 @@ Bằng chứng: `docs/evidence/week15/security-tests.txt`, ảnh `docs/evidence/
 | Chống sửa payload | Đổi `role`/`sub` trong payload → chữ ký sai → 401 | S1 |
 | Hết hạn | Token ký bằng đúng khoá server nhưng `exp` quá khứ → 401 | S1 |
 | Header sai định dạng | Thiếu / `Basic` / `Bearer` rỗng / có khoảng trắng → 401 `UNAUTHORIZED` | S1 |
-| Refresh token | Opaque, lưu **hash**, xoay vòng (rotation) + phát hiện tái sử dụng → thu hồi cả family; logout thu hồi | S1 + `app.test.ts` |
+| Refresh token | Opaque, lưu **hash**, xoay vòng (rotation) + phát hiện tái sử dụng → thu hồi cả family; logout thu hồi | `integration.test.ts` (phiên đăng nhập). **Còn lỗi khi refresh đồng thời: R8** |
 | Dò tài khoản | Sai mật khẩu và email không tồn tại trả **cùng** 401, cùng `detail` | S1 |
 | Lưu mật khẩu | PBKDF2-SHA256, 100 000 vòng, salt 16 byte ngẫu nhiên, so sánh hằng thời gian | `hashPassword`, `timingSafeEqualStrings` |
 
@@ -82,3 +82,4 @@ Kịch bản tấn công đã minh hoạ (đều **bị chặn**):
 | R5 | Rate limit theo IP, một bucket chung cho mọi route | Thấp | Người dùng sau NAT chia sẻ hạn mức; login không có khoá theo tài khoản | Thêm limiter riêng cho `/auth/login` theo `email` + IP |
 | R6 | PBKDF2 100k vòng thấp hơn khuyến nghị OWASP 2023 (600k cho SHA-256) | Thấp | Giới hạn CPU của Workers | Giữ 100k nhưng lưu `iterations` cùng hash để nâng cấp dần; hoặc dùng Argon2id qua WASM |
 | R7 | Chưa có security headers (`X-Content-Type-Options`, `Cache-Control: no-store` cho response có token) | Thấp | API JSON thuần | Thêm `hono/secure-headers` và `no-store` cho `/auth/*` |
+| R8 | Một refresh token đổi được nhiều cặp token nếu gửi **đồng thời** → token bị đánh cắp có thể lọt qua cơ chế phát hiện dùng lại | Cao | Chưa sửa, tái hiện bằng `bun run test:bugs` (BUG-2) | Chỉ cấp token khi `UPDATE … WHERE revoked = 0` đổi đúng 1 dòng |

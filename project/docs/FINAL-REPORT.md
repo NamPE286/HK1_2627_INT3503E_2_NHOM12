@@ -9,7 +9,7 @@
 | OpenAPI | [`backend/contracts/openapi.yaml`](../backend/contracts/openapi.yaml) · HTML: [`docs/api/index.html`](./api/index.html) |
 | Bằng chứng | [`docs/evidence/week15/`](./evidence/week15/README.md): 8 ảnh Terminal.app thật cùng log, JUnit và JSONL thô |
 
-> **Tóm tắt một câu:** LexIDE là API quản lý, soạn thảo và rà soát văn bản luật (23 operation) chạy trên Cloudflare Workers, gồm 64 test backend với 97,7% coverage, 10 kịch bản tấn công đều bị chặn, và load test với 0% lỗi. Load test phát hiện và giúp sửa 2 lỗi thật: tăng thông lượng ×26 và loại bỏ lỗi 500 khi sửa đồng thời. Kế hoạch v1 → v2 có cổng CI tự động chặn breaking change.
+> **Tóm tắt một câu:** LexIDE là API quản lý, soạn thảo và rà soát văn bản luật (25 operation) chạy trên Cloudflare Workers, gồm 23 test backend chạy trên D1 thật với 96,6% coverage, load test k6 giữ SLO tới 200 user với 0% lỗi, và 5 lỗi đang mở được công bố kèm test tái hiện. Load test phát hiện và giúp sửa 2 lỗi thật: tăng thông lượng ×26 và loại bỏ lỗi 500 khi sửa đồng thời. Kế hoạch v1 → v2 có cổng CI tự động chặn breaking change.
 
 ---
 
@@ -17,10 +17,10 @@
 
 | Loại | Kết quả | Ảnh |
 |---|---|---|
-| Unit, integration, contract (Ajv so với OpenAPI) | Backend **64/64 pass, 1 262 assertion** | 01 |
-| Coverage | Backend **97,70% lines / 98,89% functions**; frontend 85,02% lines | 01 |
-| Security | **10/10** (S1–S5) | 02 |
-| E2E Newman trên `wrangler dev` | **24/24 request, 46/46 assertion**; audit xác nhận log không chứa credential | 03 |
+| Unit, integration, contract (Ajv so với OpenAPI) | Backend **23/23 pass** (gồm 6 test security); **5 lỗi đang mở** (`bun run test:bugs`, xem TEST-REPORT mục 3) | `backend-tests.txt`, `known-bugs.txt` |
+| Coverage | Backend **96,64% lines / 97,54% functions**; frontend 70,95% lines | `backend-tests.txt` |
+| Security | **6/6** (S1–S5) | `security-tests.txt` |
+| E2E Newman trên `wrangler dev` | **29/29 request, 62/62 assertion**; audit xác nhận log không chứa credential | 03 |
 | OpenAPI lint (redocly) | Hợp lệ | 01 |
 
 **Phần chưa được kiểm thử:** component Svelte (cần Playwright); nội dung trả về từ LLM thật (chỉ kiểm hợp đồng bằng mock); hành vi trên D1 production và rate limit phân tán theo từng PoP.
@@ -37,6 +37,8 @@
 | login (PBKDF2 100k) | 10 | 132 req/s | 74 ms | 84 ms | 0% |
 | burst, bật limiter | 20 | — | — | — | 297 × 200, sau đó 17 358 × 429 |
 
+**Load test k6 theo user flow (22/12/2026):** giữ SLO (p95 đọc < 300 ms) tới 200 user, vượt ở 400 user (p95 1,2 s, ~280 req/s), 0% lỗi kể cả ở 800 user.
+
 **Hai vấn đề load test phát hiện, cả hai đã sửa:**
 
 1. **Nút thắt `GET /documents`:** câu truy vấn `SELECT *` đọc cả `content` (64 KB) của mọi dòng rồi bỏ đi. Sau khi chỉ chọn các cột tóm tắt: **19 → 497 req/s (×26), p50 2 558 → 99 ms** (ảnh 05, commit `a7134dc`).
@@ -49,12 +51,12 @@
 - **Validation:** Zod `.strict()`; SQL injection được xử lý như dữ liệu thường; XML trong `.docx` giới hạn 10 MB để chống zip-bomb.
 - **Dữ liệu nhạy cảm:** response không chứa hash hay salt; JWKS không chứa khóa bí mật; lỗi 500 không lộ stack trace; log không có credential.
 - **Rate limit và logging:** **đã sửa lỗ hổng R1**: kẻ tấn công có thể giả mạo `X-Forwarded-For` để vượt giới hạn brute-force (`413b849`). Mọi response và mọi dòng log đều có `X-Correlation-Id`.
-- **Rủi ro còn mở, có khuyến nghị:** R2 chưa giới hạn kích thước `content`, R3 access token còn hiệu lực sau logout, R4 CORS `*`, R5 limiter dùng chung bucket, R6 PBKDF2 100k vòng, R7 thiếu security headers.
+- **Rủi ro còn mở, có khuyến nghị:** R2 chưa giới hạn kích thước `content`, R3 access token còn hiệu lực sau logout, R4 CORS `*`, R5 limiter dùng chung bucket, R6 PBKDF2 100k vòng, R7 thiếu security headers, **R8 refresh token đổi được nhiều lần khi gửi đồng thời**.
 
 ## 4. Quản lý vòng đời API (chi tiết: [`LIFECYCLE-PLAN.md`](./LIFECYCLE-PLAN.md))
 
 - URI major versioning `/api/v1`, SemVer trong `info.version` và git tag, CHANGELOG theo Keep a Changelog, ADR-06.
-- **Kịch bản v1 → v2:** tách `content` khỏi `GET /documents/{id}` sang `/content` có ETag, xuất phát từ số liệu hiệu năng. Consumer bị ảnh hưởng là Web IDE (`ide.svelte.ts:231` đọc `doc.content`).
+- **Kịch bản v1 → v2:** tách `content` khỏi `GET /documents/{id}` sang `/content` có ETag, xuất phát từ số liệu hiệu năng. Đã làm 2 route v2 chạy song song v1 (demo: `scripts/demo-v2.sh`, kết quả: `evidence/week15/demo-v2.txt`). Consumer bị ảnh hưởng là Web IDE (`ide.svelte.ts:231` đọc `doc.content`).
 - **Cổng CI `contract-diff.ts`:** các thay đổi tuần 15 cho exit 0 (tương thích); kịch bản v2 cho exit 1 vì xoá field `Document.content` (ảnh 07).
 - **Deprecation:** 4 pha Plan → Pilot → Migrate → Sunset (180 ngày), header `Deprecation`/`Sunset`/`Link`, sau đó trả `410 Gone`. Thông báo consumer qua 5 kênh.
 - **Release và vận hành:** PR → CI (thêm cổng breaking-change) → CD (migrate D1, deploy, smoke test) → tag. Rollback bằng `wrangler rollback` hoặc D1 time-travel. Theo dõi qua `/ready`, tỷ lệ 5xx và p95; runbook xử lý sự cố dựa trên correlation id.
@@ -115,11 +117,11 @@ Bằng chứng: ảnh 08 (`gh secret list`, `gh run list`, các bước CD). Pip
 | FR-04 Kho văn bản, nhập tệp | ✓ CRUD, tìm kiếm, phân trang cursor (PR #24), `.txt`/`.docx` |
 | FR-05 Phiên bản, mục lục | ✓ Tự tăng version, cây Chương → Điểm; thêm `409` khi sửa đồng thời |
 | FR-06 AI review một lời gọi | ✓ Backend (#12) và bảng PROBLEMS trên IDE (#15); trả `503` khi AI lỗi |
-| NFR Contract-first, RFC 9457, truy vết | ✓ OpenAPI 3.1 (23 operation), Ajv, Problem Details, `X-Correlation-Id` |
+| NFR Contract-first, RFC 9457, truy vết | ✓ OpenAPI 3.1 (25 operation), Ajv, Problem Details, `X-Correlation-Id` |
 
 **Thay đổi phạm vi so với ban đầu:** ở tuần 13 nhóm dự định chạy 3 backend Worker cùng Service Bindings, Queues và pipeline AI nhiều tầng. Tuần 14 nhóm gộp lại thành **2 Worker theo Modular Monolith MVC** và AI một lời gọi (ADR-01, ADR-05), vì kiến trúc nhiều Worker làm tăng độ phức tạp vận hành trong khi chưa có tải thực tế nào đòi hỏi tách dịch vụ.
 
-**Hạn chế còn lại:** rủi ro R2–R7; chưa có test UI (Playwright); số liệu hiệu năng đo trên máy local nên chỉ dùng để so sánh trước/sau; v2 mới ở mức kế hoạch; chưa hỗ trợ cộng tác real-time, OCR/PDF hay tách cấp `Mục` ([`LIMITATIONS.md`](./LIMITATIONS.md)).
+**Hạn chế còn lại:** rủi ro R2–R7; chưa có test UI (Playwright); số liệu hiệu năng đo trên máy local nên chỉ dùng để so sánh trước/sau; v2 mới có 2 route đọc, Web IDE vẫn dùng v1; chưa hỗ trợ cộng tác real-time, OCR/PDF hay tách cấp `Mục` ([`LIMITATIONS.md`](./LIMITATIONS.md)).
 
 ## 8. Lịch sử thay đổi quan trọng & Git
 
@@ -130,7 +132,7 @@ Bằng chứng: ảnh 08 (`gh secret list`, `gh run list`, các bước CD). Pip
 | Tuần 14 | Gộp về 2 Worker MVC, CI/CD; AI review; RBAC (issue #13); phân trang (issue #14) | `e18c533`, `395291d`, PR #23 (1 review), PR #24 |
 | Tuần 15 | Security suite, load test, 2 bản sửa lỗi hiệu năng/đồng thời, sửa R1, lifecycle, DX, release | 30 commit từ `413b849` tới tag `v1.0.0` |
 
-**Issues:** đã đóng #13, #14, #16, #17, #18, #20, #21. Còn mở trên GitHub nhưng code đã xong: #12 (AI review, `395291d`), #15 (IDE AI, `2ed95f8`), #19 (deploy, `8cf8347`), #22 (MVP tuần 14). Nên đóng các issue này kèm link commit trước buổi bảo vệ.
+**Issues và PR (GitHub, 22/12/2026):** đã đóng 11 issue (#12–#22); còn mở #25, #26, #27. Đã gộp 13 PR (#1–#11, #23, #24), trong đó PR #23 có 1 review; PR #28 còn mở.
 
 **Git contributions** (`git log --all --no-merges`, tính đến 15/12/2026):
 

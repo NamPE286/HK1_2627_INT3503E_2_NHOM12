@@ -1,0 +1,184 @@
+newman
+
+LexIDE Backend & Frontend API (2-Worker MVC)
+
+❏ 01. System & Health
+↳ GET / (Backend Root)
+  GET http://127.0.0.1:8080/ [200 OK, 439B, 18ms]
+  ✓  Status is 200
+  ✓  Service is lexide-backend
+
+↳ GET /healthz
+  GET http://127.0.0.1:8080/healthz [200 OK, 400B, 5ms]
+  ✓  Status is 200
+  ✓  Health status ok
+
+↳ GET /ready
+  GET http://127.0.0.1:8080/ready [200 OK, 418B, 4ms]
+  ✓  Status is 200
+  ✓  DB and JWKS are ok
+
+↳ GET /.well-known/jwks.json
+  GET http://127.0.0.1:8080/.well-known/jwks.json [200 OK, 778B, 3ms]
+  ✓  Status is 200
+  ✓  Returns RS256 RSA key
+
+↳ GET /config.json (Frontend)
+  GET http://127.0.0.1:8788/config.json [200 OK, 168B, 4ms]
+  ✓  Status is 200
+  ✓  api_base_url matches base_url
+
+❏ 02. Auth
+↳ POST /api/v1/auth/register
+  POST http://127.0.0.1:8080/api/v1/auth/register [201 Created, 547B, 15ms]
+  ✓  Status is 201
+  ✓  Returns user id
+
+↳ POST /api/v1/auth/login
+  POST http://127.0.0.1:8080/api/v1/auth/login [200 OK, 1.28kB, 14ms]
+  ✓  Status is 200
+  ✓  Returns token pair
+
+↳ GET /api/v1/auth/me
+  GET http://127.0.0.1:8080/api/v1/auth/me [200 OK, 515B, 6ms]
+  ✓  Status is 200
+  ✓  Matches authenticated user
+
+↳ POST /api/v1/auth/refresh
+  POST http://127.0.0.1:8080/api/v1/auth/refresh [200 OK, 1.28kB, 5ms]
+  ✓  Status is 200
+  ✓  Rotates token pair
+
+❏ 03. Workspaces
+↳ POST /api/v1/workspaces
+  POST http://127.0.0.1:8080/api/v1/workspaces [201 Created, 635B, 5ms]
+  ✓  Status is 201
+  ✓  Caller is OWNER
+
+↳ GET /api/v1/workspaces
+  GET http://127.0.0.1:8080/api/v1/workspaces?limit=20 [200 OK, 637B, 4ms]
+  ✓  Status is 200
+  ✓  Includes created workspace
+
+↳ GET /api/v1/workspaces/:workspaceId
+  GET http://127.0.0.1:8080/api/v1/workspaces/73d6ed02-4b04-4929-a044-fd47b0d5cbc8 [200 OK, 563B, 4ms]
+  ✓  Status is 200
+  ✓  Matches workspace_id
+
+↳ POST /api/v1/workspaces/:workspaceId/members
+  POST http://127.0.0.1:8080/api/v1/workspaces/73d6ed02-4b04-4929-a044-fd47b0d5cbc8/members [201 Created, 577B, 6ms]
+  ✓  Status is 201
+  ✓  Returns member role
+
+❏ 04. Documents & AI Review
+↳ POST /api/v1/documents
+  POST http://127.0.0.1:8080/api/v1/documents [201 Created, 1.43kB, 7ms]
+  ✓  Status is 201
+  ✓  Parses Vietnamese outline
+
+↳ POST /api/v1/documents/import
+  POST http://127.0.0.1:8080/api/v1/documents/import (node:65721) [DEP0044] DeprecationWarning: The `util.isArray` API is deprecated. Please use `Array.isArray()` instead.
+[201 Created, 1.95kB, 9ms]
+  ✓  Status is 201
+  ✓  Extracted articles >= 1
+
+↳ GET /api/v1/documents
+  GET http://127.0.0.1:8080/api/v1/documents?limit=20 [200 OK, 1.3kB, 6ms]
+  ✓  Status is 200
+  ✓  Includes draft_doc_id
+
+↳ GET /api/v1/documents/:id
+  GET http://127.0.0.1:8080/api/v1/documents/01a29e10-c870-74c8-84a8-263c0b172064 [200 OK, 1.55kB, 6ms]
+  ✓  Status is 200
+  ✓  Includes content and outline
+
+↳ PUT /api/v1/documents/:id
+  PUT http://127.0.0.1:8080/api/v1/documents/01a29e10-c870-74c8-84a8-263c0b172064 [200 OK, 1.09kB, 5ms]
+  ✓  Status is 200
+  ✓  Version incremented to 2
+
+↳ GET /api/v1/documents/:id/versions
+  GET http://127.0.0.1:8080/api/v1/documents/01a29e10-c870-74c8-84a8-263c0b172064/versions [200 OK, 852B, 5ms]
+  ✓  Status is 200
+  ✓  Has 2 versions
+
+↳ GET /api/v1/documents/:id/outline
+  GET http://127.0.0.1:8080/api/v1/documents/01a29e10-c870-74c8-84a8-263c0b172064/outline [200 OK, 640B, 5ms]
+  ✓  Status is 200
+  ✓  Returns latest version outline
+
+↳ POST /api/v1/documents/:id/ai-review
+  POST http://127.0.0.1:8080/api/v1/documents/01a29e10-c870-74c8-84a8-263c0b172064/ai-review [503 Service Unavailable, 654B, 1224ms]
+  ✓  Backend error follows Problem Details
+  ✓  Status is 200 (AI configured) or 503 (AI unconfigured)
+
+❏ 04b. Error cases
+↳ POST /documents thiếu title → 400
+  POST http://127.0.0.1:8080/api/v1/documents [400 Bad Request, 616B, 12ms]
+  ✓  Backend error follows Problem Details
+  ✓  Status is 400
+  ✓  Error names the title field
+
+↳ GET /documents/:id không tồn tại → 404
+  GET http://127.0.0.1:8080/api/v1/documents/01950a2c-0000-7000-8000-000000000001 [404 Not Found, 835B, 7ms]
+  ✓  Backend error follows Problem Details
+  ✓  Status is 404
+  ✓  Code is DOCUMENT_NOT_FOUND
+
+↳ GET /documents không có token → 401
+  GET http://127.0.0.1:8080/api/v1/documents [401 Unauthorized, 615B, 6ms]
+  ✓  Backend error follows Problem Details
+  ✓  Backend 401 advertises Bearer authentication
+  ✓  Status is 401
+  ✓  Code is UNAUTHORIZED
+
+❏ 04c. v2 (demo migrate)
+↳ GET /api/v2/documents/:id
+  GET http://127.0.0.1:8080/api/v2/documents/01a29e10-c870-74c8-84a8-263c0b172064 [200 OK, 1.01kB, 7ms]
+  ✓  Status is 200
+  ✓  Metadata and outline, no content
+  ✓  X-API-Version is 2.0.0
+
+↳ GET /api/v2/documents/:id/content
+  GET http://127.0.0.1:8080/api/v2/documents/01a29e10-c870-74c8-84a8-263c0b172064/content [200 OK, 559B, 7ms]
+  ✓  Status is 200
+  ✓  Plain text content
+  ✓  Has ETag
+
+❏ 05. Cleanup
+↳ DELETE /api/v1/documents/:id
+  DELETE http://127.0.0.1:8080/api/v1/documents/01a29e10-c870-74c8-84a8-263c0b172064 [200 OK, 400B, 8ms]
+  ✓  Status is 200
+  ✓  Deleted is true
+
+↳ DELETE /api/v1/workspaces/:workspaceId
+  DELETE http://127.0.0.1:8080/api/v1/workspaces/73d6ed02-4b04-4929-a044-fd47b0d5cbc8 [204 No Content, 288B, 5ms]
+  ✓  Status is 204
+
+↳ POST /api/v1/auth/logout
+  POST http://127.0.0.1:8080/api/v1/auth/logout [204 No Content, 288B, 4ms]
+  ✓  Status is 204
+
+┌─────────────────────────┬────────────────────┬───────────────────┐
+│                         │           executed │            failed │
+├─────────────────────────┼────────────────────┼───────────────────┤
+│              iterations │                  1 │                 0 │
+├─────────────────────────┼────────────────────┼───────────────────┤
+│                requests │                 29 │                 0 │
+├─────────────────────────┼────────────────────┼───────────────────┤
+│            test-scripts │                 58 │                 0 │
+├─────────────────────────┼────────────────────┼───────────────────┤
+│      prerequest-scripts │                 30 │                 0 │
+├─────────────────────────┼────────────────────┼───────────────────┤
+│              assertions │                 62 │                 0 │
+├─────────────────────────┴────────────────────┴───────────────────┤
+│ total run duration: 1802ms                                       │
+├──────────────────────────────────────────────────────────────────┤
+│ total data received: 11.96kB (approx)                            │
+├──────────────────────────────────────────────────────────────────┤
+│ average response time: 48ms [min: 3ms, max: 1224ms, s.d.: 222ms] │
+└──────────────────────────────────────────────────────────────────┘
+Problem Details coverage: 4/4 backend errors.
+Bearer challenge coverage: 1/1 backend 401 responses.
+Request log coverage: 28/28 backend requests; 1 frontend requests excluded.
+Application logs contain no credentials from the Newman fixtures.

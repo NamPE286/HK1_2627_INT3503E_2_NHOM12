@@ -12,3 +12,5 @@
 | ![](./08-terminal-cicd.jpg) | `gh secret list` · `gh run list` · `gh run view` | Chỉ 2 secret; CI xanh → CD tự chạy (`workflow_run`): migrate D1, deploy 2 Worker, đẩy AI_API_KEY, smoke test production pass |
 
 File dữ liệu thô: `*-tests.txt`, `security-junit.xml`, `perf-results.jsonl` (sau khi sửa), `perf-before-fix.{jsonl,log}` (trước khi sửa).
+
+**Chạy lại ngày 22/12/2026** sau khi rút gọn bộ test (ảnh 01–03 là của lần chạy cũ 15/12): `backend-tests.txt` 23/23 · `known-bugs.txt` 0/5, đỏ có chủ đích · `frontend-tests.txt` 9/9 · `security-junit.xml` 6/6 · `newman.txt` 29/29 request, 62/62 assertion · `demo-v2.txt` (migrate v1 → v2 trên `wrangler dev`) · `k6/*.txt` (smoke, load 50/100/200/400, stress, spike).

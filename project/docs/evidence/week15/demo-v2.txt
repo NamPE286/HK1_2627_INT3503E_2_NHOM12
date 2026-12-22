@@ -1,0 +1,25 @@
+
+== 1. v1: vẫn chạy, nhưng trả cả nội dung và báo ngày ngừng
+200 · 65162 byte
+Link: <https://github.com/NamPE286/HK1_2627_INT3503E_2_NHOM12/blob/main/project/docs/LIFECYCLE-PLAN.md>; rel="deprecation"
+Deprecation: @1798761600
+Sunset: Wed, 30 Jun 2027 00:00:00 GMT
+X-API-Version: 1.0.0
+
+== 2. v2 metadata: cùng văn bản, không còn content
+200 · 527 byte
+X-API-Version: 2.0.0
+
+== 3. Client cũ trỏ thẳng sang v2 mà không sửa code: doc.content bị mất, nên đây là breaking change
+{"title":"Dự thảo 64 KB","version":1,"content":null}
+
+== 4. Client đã migrate: tải nội dung riêng và nhớ ETag
+200 · 64621 byte
+ETag: "854f4f4bc824c638177b2313838fbcf60291e2367333032e1493c4814f8989f9"
+
+== 5. Mở lại, nội dung chưa đổi: 304, không tải lại
+304 · 0 byte
+
+== 6. Sửa bằng v1 rồi đọc bằng v2 với ETag cũ: hai phiên bản dùng chung dữ liệu
+200 · 27 byte
+Điều 1. Nội dung mới

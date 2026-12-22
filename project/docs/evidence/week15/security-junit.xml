@@ -1,25 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="bun test" tests="10" assertions="97" failures="0" skipped="0" time="0.538918">
-  <testsuite name="tests/security.test.ts" file="tests/security.test.ts" tests="10" assertions="97" failures="0" skipped="0" time="0" hostname="NamBH-MAC">
-    <testsuite name="S1 Authentication" file="tests/security.test.ts" line="42" tests="3" assertions="27" failures="0" skipped="0" time="0.158" hostname="NamBH-MAC">
-      <testcase name="malformed, forged, alg=none, HS256 and expired tokens → 401" classname="S1 Authentication" time="0.054478" file="tests/security.test.ts" line="43" assertions="24" />
-      <testcase name="wrong password and unknown email look identical (no enumeration)" classname="S1 Authentication" time="0.037279" file="tests/security.test.ts" line="63" assertions="1" />
-      <testcase name="refresh token is dead after logout" classname="S1 Authentication" time="0.067007" file="tests/security.test.ts" line="71" assertions="2" />
-    </testsuite>
-    <testsuite name="S2 Authorization (IDOR / cross-tenant / roles)" file="tests/security.test.ts" line="79" tests="3" assertions="49" failures="0" skipped="0" time="0.212" hostname="NamBH-MAC">
-      <testcase name="Bob cannot touch Alice&apos;s workspace or documents" classname="S2 Authorization (IDOR / cross-tenant / roles)" time="0.081911" file="tests/security.test.ts" line="80" assertions="28" />
-      <testcase name="VIEWER reads but every write (incl. AI review) is 403" classname="S2 Authorization (IDOR / cross-tenant / roles)" time="0.049019" file="tests/security.test.ts" line="100" assertions="16" />
-      <testcase name="concurrent PUTs: one 200, one 409 EDIT_CONFLICT, no lost update" classname="S2 Authorization (IDOR / cross-tenant / roles)" time="0.082619" file="tests/security.test.ts" line="117" assertions="5" />
-    </testsuite>
-    <testsuite name="S3 Input validation" file="tests/security.test.ts" line="131" tests="1" assertions="8" failures="0" skipped="0" time="0.039" hostname="NamBH-MAC">
-      <testcase name="bad ids, unknown fields, bad enum, bad JSON → 4xx, never 500; SQLi is just data" classname="S3 Input validation" time="0.039769" file="tests/security.test.ts" line="132" assertions="8" />
-    </testsuite>
-    <testsuite name="S4 Sensitive data" file="tests/security.test.ts" line="154" tests="1" assertions="10" failures="0" skipped="0" time="0.097" hostname="NamBH-MAC">
-      <testcase name="no password/hash/salt in auth responses, no private key in JWKS, no stack in 500" classname="S4 Sensitive data" time="0.097829" file="tests/security.test.ts" line="155" assertions="10" />
-    </testsuite>
-    <testsuite name="S5 Rate limiting" file="tests/security.test.ts" line="169" tests="2" assertions="3" failures="0" skipped="0" time="0" hostname="NamBH-MAC">
-      <testcase name="key = cf-connecting-ip; spoofed X-Forwarded-For cannot rotate it" classname="S5 Rate limiting" time="0.000533" file="tests/security.test.ts" line="170" assertions="1" />
-      <testcase name="brute-force login is cut off with 429 + Retry-After" classname="S5 Rate limiting" time="0.000627" file="tests/security.test.ts" line="178" assertions="2" />
-    </testsuite>
+<testsuites name="bun test" tests="6" assertions="36" failures="0" skipped="0" time="0.920497">
+  <testsuite name="tests/security.test.ts" file="tests/security.test.ts" tests="6" assertions="36" failures="0" skipped="0" time="0.372" hostname="NamBH-MAC">
+    <testcase name="S1 · 401: thiếu token, token bị sửa, alg=none, HS256, hết hạn" classname="" time="0.05312" file="tests/security.test.ts" line="9" assertions="5" />
+    <testcase name="S2 · Bob không đọc, sửa, xoá được văn bản của Alice (IDOR)" classname="" time="0.083088" file="tests/security.test.ts" line="24" assertions="7" />
+    <testcase name="S2 · 403: VIEWER đọc được nhưng không ghi được" classname="" time="0.081513" file="tests/security.test.ts" line="34" assertions="6" />
+    <testcase name="S3 · payload độc hại chỉ là dữ liệu: không lỗi 5xx, không mất bảng" classname="" time="0.116302" file="tests/security.test.ts" line="44" assertions="11" />
+    <testcase name="S4 · không lộ mật khẩu, khoá bí mật, stack trace, hay việc email có tồn tại" classname="" time="0.035" file="tests/security.test.ts" line="57" assertions="5" />
+    <testcase name="S5 · dò mật khẩu bị chặn 429; giả mạo X-Forwarded-For không né được" classname="" time="0.005919" file="tests/security.test.ts" line="69" assertions="2" />
   </testsuite>
 </testsuites>

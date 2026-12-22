@@ -8,6 +8,16 @@
 - Header `X-API-Version` (SemVer của contract, hiện là `1.0.0`) trên mọi response: 2xx, 4xx/5xx và CORS preflight. Header có trong `Access-Control-Expose-Headers` nên browser đọc được. OpenAPI khai báo `components.headers.ApiVersion` cho cả 34 response. Đây là thay đổi tương thích ngược: `contract-diff.ts` không báo breaking.
 - `scripts/check-version.sh` kiểm thêm `API_VERSION` trong `backend/src/lib/version.ts`.
 
+- **2 route v2 chạy song song với v1**: `GET /api/v2/documents/{id}` (metadata và mục lục, không có `content`) và `GET /api/v2/documents/{id}/content` (`text/plain`, có `ETag`, trả `304` khi chưa đổi). Lý do: v1 luôn trả cả nội dung, kể cả khi client chỉ cần metadata; bỏ field `content` là breaking change nên phải lên major. Route v2 trả `X-API-Version: 2.0.0`. Demo: `scripts/demo-v2.sh`.
+- Load test bằng k6 (`scripts/load/k6.js`, `run-k6.sh`): smoke, load, stress, spike, soak, có ngưỡng SLO.
+- `bun run test:bugs`: 5 lỗi đang mở, tái hiện được trên D1 thật (xem `docs/TEST-REPORT.md` mục 3). CI chạy nhưng không chặn.
+
+### Deprecated
+- `GET /api/v1/documents/{id}`: deprecated từ 01/01/2027, ngừng ngày 30/06/2027. Response có header `Deprecation`, `Sunset`, `Link`; v1 vẫn chạy như cũ.
+
+### Changed
+- Viết lại test backend theo 5 tầng của slide B8 và chạy trên D1 thật thay cho mock: 66 → 23 test. Frontend 23 → 9.
+
 ### Removed
 - CD bỏ bước `Verify AI_API_KEY` (`check-ai-key.sh`). Key vẫn được kiểm ở job `Verify AI_API_KEY` của CI, và CD chỉ chạy khi CI xanh.
 

@@ -59,7 +59,7 @@ Nhận xét:
 
 **Nguyên nhân:** `listDocuments` chạy `SELECT * FROM documents …` nên đọc cả `content` và `outline_json` (~64 KB+ mỗi dòng, tức ~3 MB cho 50 dòng), trong khi view danh sách bỏ hết hai cột này. Gần như toàn bộ thời gian là đọc và chuyển dữ liệu thừa từ D1.
 
-**Giải pháp** (commit `a7134dc`): chỉ `SELECT` các cột metadata (`DocumentSummaryRow`), view tách thành `formatDocumentSummary` / `formatDocument`. Có test hồi quy trong `mvc-layers.test.ts` (`listDocuments` không được trả `content` / `outline_json`).
+**Giải pháp** (commit `a7134dc`): chỉ `SELECT` các cột metadata (`DocumentSummaryRow`), view tách thành `formatDocumentSummary` / `formatDocument`. Có test hồi quy trong `integration.test.ts` (`listDocuments` không được trả `content`).
 
 **Kết quả** (`run-load.sh compare`, cùng điều kiện, 50 VUs, 30 s):
 
@@ -73,9 +73,35 @@ Nhận xét:
 
 Lượt `write` trước khi sửa có **0.92 % (10 VUs) và 3.83 % (50 VUs) lỗi 500**, tất cả ở `PUT /documents/{id}`. Hai request cùng đọc version N rồi cùng ghi `document_versions(N+1)` nên vi phạm khoá chính.
 
-Sửa (commit `04bb05d`): `UPDATE … WHERE version = N` (optimistic concurrency) và ánh xạ lỗi khoá chính thành **409 `EDIT_CONFLICT`**; batch D1 tự rollback nên không mất cập nhật. Sau khi sửa: **0 % lỗi 5xx**, xung đột trả 409 đúng hợp đồng (đã thêm vào OpenAPI). Có test hồi quy trong `security.test.ts` (S2).
+Sửa (commit `04bb05d`): `UPDATE … WHERE version = N` (optimistic concurrency) và ánh xạ lỗi khoá chính thành **409 `EDIT_CONFLICT`**; batch D1 tự rollback nên không mất cập nhật. Sau khi sửa: **0 % lỗi 5xx**, xung đột trả 409 đúng hợp đồng (đã thêm vào OpenAPI). Có test hồi quy trong `integration.test.ts` (hai PUT đồng thời).
 
-## 5. Hạn chế của phép đo & hướng tiếp
+## 5. Load test theo user flow bằng k6 (22/12/2026)
+
+Mục 2 đo thông lượng tối đa (không có think time). Mục này mô phỏng người dùng thật theo slide B8 tr. 24–29: mỗi user ảo tự đăng ký, đăng nhập, tạo workspace và 5 văn bản ~64 KB, sau đó lặp 70% xem danh sách, 20% mở văn bản, 10% lưu, nghỉ 0,5–1,5 giây giữa hai thao tác. Môi trường như mục 1, tắt rate limiter vì mọi user ảo dùng chung một IP.
+
+**SLO (threshold trong [`k6.js`](../scripts/load/k6.js)):** p95 đọc < 300 ms, p95 lưu < 500 ms, lỗi < 1%. Vượt ngưỡng thì k6 trả exit code 99.
+
+| Kịch bản | User | Request | req/s | p95 danh sách | p95 mở | p95 lưu | Lỗi | SLO |
+|---|---|---|---|---|---|---|---|---|
+| load | 50 | 2 779 | 49 | 12 ms | 15 ms | 25 ms | 0% | Đạt |
+| load | 100 | 5 569 | 99 | 13 ms | 15 ms | 26 ms | 0% | Đạt |
+| load | 200 | 10 972 | 197 | 78 ms | 80 ms | 88 ms | 0% | Đạt |
+| load | 400 | 15 780 | 281 | 1 230 ms | 1 230 ms | 1 600 ms | 0% | **Vượt** |
+| stress | 10 → 800 | 18 915 | 276 | 1 450 ms | 1 490 ms | 2 640 ms | 0% | **Vượt** |
+| spike | 10 → 400 trong 3 s | 4 532 | 121 | 1 710 ms | 1 730 ms | 1 940 ms | 0% | **Vượt** |
+
+- **Ngưỡng chịu tải nằm giữa 200 và 400 user.** Từ 200 lên 400 user, throughput chỉ tăng 43% nhưng p95 tăng khoảng 16 lần: hệ thống đã bão hoà ở khoảng 280 req/s.
+- **Quá tải thì chậm đi chứ không sập:** không request nào lỗi, kể cả ở 800 user.
+- **Spike chậm nhất ở bước vào:** 400 user cùng đăng ký và đăng nhập, mỗi lần băm PBKDF2 100 000 vòng. Đây là suy luận từ số đo `login` 132 req/s ở mục 2, chưa đo riêng.
+- **Chưa chạy soak test.**
+
+```bash
+./project/scripts/load/run-k6.sh load        # 50 user, ~1 phút
+./project/scripts/load/run-k6.sh load 400    # chọn số user
+./project/scripts/load/run-k6.sh stress      # hoặc spike, smoke, soak
+```
+
+## 6. Hạn chế của phép đo & hướng tiếp
 
 - Đo trên runtime local, cùng máy với load generator, nên số tuyệt đối không phản ánh production (edge, D1 thật, độ trễ mạng). Kết quả chủ yếu dùng để **so sánh tương đối** trước/sau.
 - Chưa đo `POST /documents/import` (.docx) và `ai-review` (phụ thuộc LLM bên ngoài).
