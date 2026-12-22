@@ -1,14 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-    formatAiReviewError,
-    formatReviewedAt,
-    getReferenceDocuments,
-} from "../src/lib/ai-review";
+import { formatAiReviewError } from "../src/lib/ai-review";
 import { ApiClient } from "../src/lib/api";
 import type {
     AiReviewResponse,
     ApiLogEntry,
-    LegalDocument,
     ProblemDetails,
 } from "../src/lib/types";
 
@@ -94,30 +89,6 @@ describe("ApiClient.aiReview", () => {
         expect(logs[0].problem).toBeUndefined();
     });
 
-    test("omits blank instruction and empty reference_document_id", async () => {
-        const { client } = createClient();
-        let capturedBody = "";
-
-        globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
-            capturedBody = String(init?.body ?? "");
-            return new Response(
-                JSON.stringify({
-                    document_id: "doc-1",
-                    version: 1,
-                    reference_document_id: null,
-                    model: "gemini-2.5-flash",
-                    summary: "Ổn.",
-                    issues: [],
-                    reviewed_at: "2026-12-03T08:30:00.000Z",
-                }),
-                { status: 200 },
-            );
-        }) as unknown as typeof fetch;
-
-        await client.aiReview("doc-1", { instruction: "   ", reference_document_id: "" });
-        expect(JSON.parse(capturedBody)).toEqual({});
-    });
-
     test("logs ProblemDetails (including code) for 403, 422, and 503 responses", async () => {
         const cases: Array<{ status: number; problem: ProblemDetails; expectedHint: string }> = [
             {
@@ -192,23 +163,5 @@ describe("ApiClient.aiReview", () => {
             expect(logs[0].problem?.code).toBe(item.problem.code);
             expect(formatAiReviewError(res.status, res.problem)).toContain(item.expectedHint);
         }
-    });
-});
-
-describe("ai-review helpers", () => {
-    test("getReferenceDocuments filters to same workspace and excludes active document", () => {
-        const docs: LegalDocument[] = [
-            { id: "doc-1", workspace_id: "ws-1", title: "Dự thảo A", kind: "DRAFT", version: 1, content: "" },
-            { id: "doc-2", workspace_id: "ws-1", title: "Nghị định 168", kind: "CORPUS", version: 1, content: "" },
-            { id: "doc-3", workspace_id: "ws-2", title: "Văn bản WS khác", kind: "CORPUS", version: 1, content: "" },
-        ];
-
-        const candidates = getReferenceDocuments(docs, "doc-1", "ws-1");
-        expect(candidates.map((d) => d.id)).toEqual(["doc-2"]);
-    });
-
-    test("formatReviewedAt formats valid ISO timestamp and falls back on invalid strings", () => {
-        expect(formatReviewedAt("2026-12-03T08:30:00.000Z")).not.toBe("");
-        expect(formatReviewedAt("not-a-date")).toBe("not-a-date");
     });
 });

@@ -7,8 +7,9 @@ KEEP='\(fail\)|All files|^ *[0-9]+ (pass|fail)|expect\(\) calls|^Ran '
 
 if [[ "${1:-}" == security ]]; then
     run "Security suite" backend "bun test tests/security.test.ts --reporter=junit --reporter-outfile=$OUT/security-junit.xml" security-tests "$KEEP"
-    perl -ne 's/&apos;/\x27/g; print "  ✓ $1 › $2\n" if /<testcase name="([^"]+)" classname="([^"]+)"/ && !/failure/' "$OUT/security-junit.xml"; exit
+    perl -ne 's/&apos;/\x27/g; print "  ✓ $1\n" if /<testcase name="([^"]+)"/ && !/failure/' "$OUT/security-junit.xml"; exit
 fi
-run "Backend tests + coverage" backend "bun test tests/ --coverage" backend-tests "$KEEP|src/(controllers|middlewares)/"
+run "Backend tests + coverage" backend "bun run test --coverage" backend-tests "$KEEP|src/(controllers|middlewares)/"
+run "Open bugs (red by design)" backend "bun run test:bugs" known-bugs "$KEEP"
 run "Frontend tests + coverage" frontend "bun test worker/ tests/ --coverage" frontend-tests "$KEEP|src/lib/|worker/"
 run "OpenAPI lint" backend/contracts "npx --yes @redocly/cli lint --config redocly.yaml openapi.yaml" openapi-lint 'valid|error|warning'

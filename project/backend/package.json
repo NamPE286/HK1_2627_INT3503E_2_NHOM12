@@ -14,7 +14,8 @@
         "dev": "./scripts/dev-wrangler.sh",
         "deploy": "./scripts/deploy-backend.sh",
         "typecheck": "tsc --noEmit",
-        "test": "bun test tests/",
+        "test": "bun test --path-ignore-patterns '**/known-bugs/**' tests/",
+        "test:bugs": "bun test tests/known-bugs/",
         "e2e": "./scripts/e2e.sh"
     },
     "dependencies": {

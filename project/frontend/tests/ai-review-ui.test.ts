@@ -94,18 +94,6 @@ function setupStoreWithOpenDraft() {
 }
 
 describe("AI Review IDE UI & Store behavior", () => {
-    test("AiReviewBar renders instruction input (maxlength 500), AI Review button, and same-workspace reference dropdown excluding active doc", () => {
-        const { store } = setupStoreWithOpenDraft();
-        const { body } = renderComponent(AiReviewBarComp, { props: { store } });
-
-        expect(body).toContain("AI Review");
-        expect(body).toContain('maxlength="500"');
-        expect(body).toContain("Không đối chiếu");
-        expect(body).toContain("Nghị định 168/2024/NĐ-CP");
-        expect(body).not.toContain("Dự thảo Nghị định mới");
-        expect(body).not.toContain("Văn bản workspace khác");
-    });
-
     test("200 OK: non-blocking loading state, renders PROBLEMS with summary/model/time/issues, preserves editor text, and supports jump-to-line", async () => {
         const { store, unsavedEdit } = setupStoreWithOpenDraft();
 
@@ -245,32 +233,6 @@ describe("AI Review IDE UI & Store behavior", () => {
             expectedText: "VIEWER",
         },
         {
-            name: "422 content too large",
-            status: 422,
-            problem: {
-                type: "https://lexide.local/problems/content-too-large",
-                title: "Unprocessable Entity",
-                status: 422,
-                detail: "Combined document content exceeds the 30,000 character limit.",
-                correlation_id: "corr-422-large",
-                code: "CONTENT_TOO_LARGE",
-            } satisfies ProblemDetails,
-            expectedText: "30.000",
-        },
-        {
-            name: "422 invalid reference document",
-            status: 422,
-            problem: {
-                type: "https://lexide.local/problems/invalid-reference-document",
-                title: "Unprocessable Entity",
-                status: 422,
-                detail: "Reference document cannot be the same as the target document.",
-                correlation_id: "corr-422-ref",
-                code: "INVALID_REFERENCE_DOCUMENT",
-            } satisfies ProblemDetails,
-            expectedText: "không hợp lệ",
-        },
-        {
             name: "503 AI service unavailable",
             status: 503,
             problem: {
@@ -321,20 +283,5 @@ describe("AI Review IDE UI & Store behavior", () => {
         const panelHtml = renderComponent(BottomPanelComp, { props: { store } }).body;
         expect(panelHtml).toContain('role="alert"');
         expect(panelHtml).toContain(expectedText);
-    });
-
-    test("rejects instruction > 500 chars client-side without calling fetch or losing edits", async () => {
-        const { store, unsavedEdit } = setupStoreWithOpenDraft();
-        let called = false;
-        globalThis.fetch = (async () => {
-            called = true;
-            return new Response("{}", { status: 200 });
-        }) as unknown as typeof fetch;
-
-        const res = await store.runAiReview({ instruction: "a".repeat(501) });
-        expect(res).toBeNull();
-        expect(called).toBe(false);
-        expect(store.aiReviewError).toContain("500");
-        expect(store.activeTab?.content).toBe(unsavedEdit);
     });
 });

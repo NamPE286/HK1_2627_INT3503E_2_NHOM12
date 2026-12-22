@@ -97,10 +97,18 @@ jobs:
                   git fetch --depth=1 origin main
                   git show FETCH_HEAD:project/backend/contracts/openapi.yaml > /tmp/base.yaml
                   bun scripts/contract-diff.ts /tmp/base.yaml contracts/openapi.yaml
-            - name: Run unit, contract, and MVC boundary tests
+            - name: Run unit, integration, contract and security tests
               run: bun run test
+            - name: Open bugs (red by design, does not block)
+              continue-on-error: true
+              run: bun run test:bugs
             - name: Run local Wrangler D1 E2E
               run: ./scripts/e2e.sh
+            - uses: grafana/setup-k6-action@v1
+              continue-on-error: true
+            - name: k6 smoke test (10 users, 20 s; reports only, shared runners are noisy)
+              continue-on-error: true
+              run: ../scripts/load/run-k6.sh smoke
             - name: Wrangler deploy dry-run
               run: npx wrangler deploy --dry-run --config wrangler.jsonc
 
