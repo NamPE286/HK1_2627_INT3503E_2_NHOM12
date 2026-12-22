@@ -19,6 +19,6 @@ headers:
     value: "${[workspace_id]}"
 method: "DELETE"
 name: "DELETE /api/v1/documents/:id"
-sortPriority: 26000
+sortPriority: 30000
 url: "${[base_url]}/api/v1/documents/${[draft_doc_id]}"
 urlParameters: []

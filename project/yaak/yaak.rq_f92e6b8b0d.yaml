@@ -1,0 +1,28 @@
+type: "http_request"
+model: "http_request"
+id: "rq_f92e6b8b0d"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_dcf6f3fd2c"
+authentication: {}
+authenticationType: null
+body: 
+  text: "{\n  \"kind\": \"DRAFT\",\n  \"content\": \"Điều 1.\"\n}"
+bodyType: "application/json"
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+  - enabled: true
+    name: "Content-Type"
+    value: "application/json"
+method: "POST"
+name: "POST /documents thiếu title → 400"
+sortPriority: 26000
+url: "${[base_url]}/api/v1/documents"
+urlParameters: []

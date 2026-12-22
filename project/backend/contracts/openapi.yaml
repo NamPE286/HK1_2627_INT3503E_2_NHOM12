@@ -7,7 +7,7 @@ info:
         Single source of truth for all HTTP endpoints, schemas, validation rules, and error contracts of **LexIDE** (`lexide-backend` on Cloudflare Workers + Hono + Zod + D1 + KV).
 
         ## Implementation Status
-        - **Implemented (18 paths / 23 operations, `x-implementation-status: implemented`)**: System discovery/health/JWKS, RS256 Auth + Refresh Token Rotation, Multi-Workspace RBAC, Versioned Legal Document Library (`.txt`/`.docx` import + Vietnamese outline parser), and Stateless 1-call AI Legal Review (`POST /api/v1/documents/{documentId}/ai-review`).
+        - **Implemented (20 paths / 25 operations, `x-implementation-status: implemented`)**: System discovery/health/JWKS, RS256 Auth + Refresh Token Rotation, Multi-Workspace RBAC, Versioned Legal Document Library (`.txt`/`.docx` import + Vietnamese outline parser), and Stateless 1-call AI Legal Review (`POST /api/v1/documents/{documentId}/ai-review`).
 
         ## Authentication & Workspace Isolation
         - Protected endpoints require `Authorization: Bearer <RS256_JWT>` verified against the active RSA public key published at `/.well-known/jwks.json`.
@@ -40,7 +40,7 @@ info:
         ## Pagination, Idempotency & Versioning
         - **Cursor pagination**: Collection endpoints accept `limit` (`1..100`, default `20`) and `cursor`, returning `{ items, pagination: { limit, next_cursor, has_more } }`.
         - **Idempotency**: `POST /api/v1/auth/register` and `POST /api/v1/documents` support `Idempotency-Key` (replays cached `201` on identical payload; returns `409 idempotency-conflict` on mismatched payload).
-        - **Versioning**: URI path versioning under `/api/v1`; backward-compatible additions stay within v1. Every response (success, error and CORS preflight) carries `X-API-Version` with the full contract SemVer (e.g. `1.0.0`), also exposed to browsers via `Access-Control-Expose-Headers`.
+        - **Versioning**: URI path versioning under `/api/v1`; backward-compatible additions stay within v1. `GET /api/v1/documents/{documentId}` always returns the full `content`, even to clients that only need metadata; removing that field is a breaking change, so it ships as `/api/v2` (metadata and content are separate resources). v1 keeps working until its `Sunset` date. Every response (success, error and CORS preflight) carries `X-API-Version` with the full contract SemVer (e.g. `1.0.0`), also exposed to browsers via `Access-Control-Expose-Headers`.
     contact:
         name: LexIDE Team
         email: team@lexide.local
@@ -875,9 +875,10 @@ paths:
             tags:
                 - Documents
             operationId: documents.get
+            deprecated: true
             x-implementation-status: implemented
             summary: Get document details and parsed outline
-            description: Returns the latest version of a non-deleted document in the target workspace, including full `content` and parsed `outline`.
+            description: Returns the latest version of a non-deleted document in the target workspace, including full `content` and parsed `outline`. Deprecated from 2027-01-01, sunset on 2027-06-30. Use `GET /api/v2/documents/{documentId}` for metadata and `GET /api/v2/documents/{documentId}/content` for text.
             responses:
                 "200":
                     description: Document details.
@@ -886,6 +887,12 @@ paths:
                             $ref: "#/components/headers/CorrelationId"
                         X-API-Version:
                             $ref: "#/components/headers/ApiVersion"
+                        Deprecation:
+                            $ref: "#/components/headers/Deprecation"
+                        Sunset:
+                            $ref: "#/components/headers/Sunset"
+                        Link:
+                            $ref: "#/components/headers/DeprecationLink"
                     content:
                         application/json:
                             schema:
@@ -1224,6 +1231,98 @@ paths:
                 "503":
                     $ref: "#/components/responses/ServiceUnavailable"
 
+    /api/v2/documents/{documentId}:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - $ref: "#/components/parameters/WorkspaceHeader"
+            - $ref: "#/components/parameters/DocumentIdParam"
+        get:
+            tags:
+                - Documents
+            operationId: documentsV2.get
+            x-implementation-status: implemented
+            summary: Get document metadata and outline (v2, no content)
+            description: Same as v1 without the `content` field. Fetch the text separately from `GET /api/v2/documents/{documentId}/content`.
+            responses:
+                "200":
+                    description: Document metadata and outline.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/DocumentV2"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
+    /api/v2/documents/{documentId}/content:
+        parameters:
+            - $ref: "#/components/parameters/CorrelationIdHeader"
+            - $ref: "#/components/parameters/WorkspaceHeader"
+            - $ref: "#/components/parameters/DocumentIdParam"
+        get:
+            tags:
+                - Documents
+            operationId: documentsV2.getContent
+            x-implementation-status: implemented
+            summary: Get document text with ETag (v2)
+            description: Returns the raw text of the latest version. When `If-None-Match` equals the current `ETag`, returns `304` with an empty body.
+            parameters:
+                - name: If-None-Match
+                  in: header
+                  required: false
+                  description: ETag from a previous response.
+                  schema:
+                      type: string
+            responses:
+                "200":
+                    description: Document text.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
+                        ETag:
+                            $ref: "#/components/headers/ETag"
+                    content:
+                        text/plain:
+                            schema:
+                                type: string
+                "304":
+                    description: Content has not changed since the given ETag.
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/CorrelationId"
+                        X-API-Version:
+                            $ref: "#/components/headers/ApiVersion"
+                        ETag:
+                            $ref: "#/components/headers/ETag"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/TooManyRequests"
+                "500":
+                    $ref: "#/components/responses/InternalServerError"
+
 components:
     securitySchemes:
         BearerAuth:
@@ -1242,12 +1341,34 @@ components:
                 maxLength: 128
                 example: 8f14e45f-ea9c-4c9a-9f88-12a34b56c789
         ApiVersion:
-            description: SemVer of the API contract that produced the response; always equals `info.version` of this document. The URI only carries the major (`/api/v1`), this header carries the full `MAJOR.MINOR.PATCH`.
+            description: SemVer of the API contract that produced the response; equals `info.version` of this document on `/api/v1` and system routes, and `2.0.0` on `/api/v2` routes. The URI only carries the major, this header carries the full `MAJOR.MINOR.PATCH`.
             required: true
             schema:
                 type: string
                 pattern: ^\d+\.\d+\.\d+$
                 example: 1.0.0
+        ETag:
+            description: Strong validator of the document content (quoted SHA-256). Send it back in `If-None-Match`.
+            required: true
+            schema:
+                type: string
+        Deprecation:
+            description: Date the operation becomes deprecated, as `@<unix-seconds>` (RFC 9745).
+            required: true
+            schema:
+                type: string
+                example: "@1798761600"
+        Sunset:
+            description: HTTP date after which the operation returns `410 Gone` (RFC 8594).
+            required: true
+            schema:
+                type: string
+                example: Wed, 30 Jun 2027 00:00:00 GMT
+        DeprecationLink:
+            description: Link to the migration guide with `rel="deprecation"`.
+            required: true
+            schema:
+                type: string
         Location:
             description: Canonical relative URI of the newly created resource.
             required: false
@@ -2239,6 +2360,89 @@ components:
                     readOnly: true
                 content:
                     type: string
+                content_hash:
+                    type: string
+                    pattern: "^[0-9a-f]{64}$"
+                    description: SHA-256 hex digest of `content`.
+                    readOnly: true
+                article_count:
+                    type: integer
+                    minimum: 0
+                    readOnly: true
+                clause_count:
+                    type: integer
+                    minimum: 0
+                    readOnly: true
+                point_count:
+                    type: integer
+                    minimum: 0
+                    readOnly: true
+                outline:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/OutlineNode"
+                created_at:
+                    type: string
+                    format: date-time
+                    readOnly: true
+                updated_at:
+                    type: string
+                    format: date-time
+                    readOnly: true
+
+        DocumentV2:
+            type: object
+            description: v2 document representation with metadata and parsed outline, without `content`.
+            required:
+                - id
+                - workspace_id
+                - title
+                - kind
+                - doc_number
+                - doc_type
+                - issuing_body
+                - version
+                - content_hash
+                - article_count
+                - clause_count
+                - point_count
+                - outline
+                - created_at
+                - updated_at
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                    readOnly: true
+                workspace_id:
+                    type: string
+                    format: uuid
+                    readOnly: true
+                title:
+                    type: string
+                    minLength: 1
+                    maxLength: 300
+                kind:
+                    $ref: "#/components/schemas/DocumentKind"
+                doc_number:
+                    type:
+                        - string
+                        - "null"
+                    maxLength: 120
+                doc_type:
+                    type:
+                        - string
+                        - "null"
+                    maxLength: 120
+                issuing_body:
+                    type:
+                        - string
+                        - "null"
+                    maxLength: 200
+                version:
+                    type: integer
+                    minimum: 1
+                    readOnly: true
                 content_hash:
                     type: string
                     pattern: "^[0-9a-f]{64}$"

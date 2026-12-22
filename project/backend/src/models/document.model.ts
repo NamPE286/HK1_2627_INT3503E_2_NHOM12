@@ -27,6 +27,9 @@ export type DocumentSummaryRow = Omit<DocumentRow, "content" | "outline_json">;
 const SUMMARY_COLUMNS = `id, workspace_id, title, kind, doc_number, doc_type, issuing_body, version,
     content_hash, article_count, clause_count, point_count, deleted_at, created_at, updated_at`;
 
+/** v2 metadata: mọi cột trừ `content`. */
+export type DocumentMetadataRow = Omit<DocumentRow, "content">;
+
 export interface DocumentVersionRow {
     document_id: string;
     version: number;
@@ -123,6 +126,18 @@ export async function findDocumentById(
         .prepare("SELECT * FROM documents WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL")
         .bind(id, workspaceId)
         .first<DocumentRow>();
+}
+
+/** Như findDocumentById nhưng không đọc `content` (có thể rất lớn) khỏi D1. */
+export async function findDocumentMetadata(
+    db: D1Database,
+    workspaceId: string,
+    id: string,
+): Promise<DocumentMetadataRow | null> {
+    return await db
+        .prepare(`SELECT ${SUMMARY_COLUMNS}, outline_json FROM documents WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
+        .bind(id, workspaceId)
+        .first<DocumentMetadataRow>();
 }
 
 /** Another request already wrote this document version (concurrent PUT on the same document). */

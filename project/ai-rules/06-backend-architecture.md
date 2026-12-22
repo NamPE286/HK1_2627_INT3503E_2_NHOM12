@@ -54,6 +54,6 @@ project/backend/src/
 Chạy trong `project/backend/`:
 - `bun run typecheck` (0 errors)
 - `bun run contracts:lint` (0 errors, 0 warnings)
-- `bun run test` (gồm `tests/mvc-layers.test.ts`, `tests/contract.test.ts`, `tests/app.test.ts`)
+- `bun run test` (gồm `tests/mvc-layers.test.ts`, `tests/contract.test.ts`, `tests/integration.test.ts`)
 - `./scripts/e2e.sh`
 - `npx wrangler deploy --dry-run --config wrangler.jsonc`

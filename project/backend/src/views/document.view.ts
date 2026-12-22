@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import type { DocumentRow, DocumentSummaryRow } from "../models/document.model";
+import type { DocumentMetadataRow, DocumentRow, DocumentSummaryRow } from "../models/document.model";
 import type { AppEnv, OutlineNode, PaginationMeta } from "../types";
 import { renderJson, renderList } from "./common.view";
 
@@ -29,6 +29,14 @@ export function formatDocument(row: DocumentRow) {
         content: row.content,
         outline: JSON.parse(row.outline_json) as OutlineNode[],
     };
+}
+
+/** v2: giống v1 nhưng không có `content`; nội dung lấy ở GET /api/v2/documents/{id}/content. */
+export function renderDocumentV2(c: Context<AppEnv>, row: DocumentMetadataRow): Response {
+    return renderJson(c, {
+        ...formatDocumentSummary(row),
+        outline: JSON.parse(row.outline_json) as OutlineNode[],
+    });
 }
 
 export function renderDocument(

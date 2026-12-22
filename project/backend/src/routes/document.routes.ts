@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { DocumentController } from "../controllers/document.controller";
+import { deprecatedByV2 } from "../middlewares/deprecation";
 import { requireAuth, requireWorkspaceAccess, requireWorkspaceWrite } from "../middlewares/guards";
 import { validate } from "../middlewares/validate";
 import type { AppEnv } from "../types";
@@ -25,7 +26,7 @@ export function createDocumentRoutes(): Hono<AppEnv> {
     app.get("/", validate("query", listDocumentsQuerySchema), (c) =>
         DocumentController.list(c, c.req.valid("query")),
     );
-    app.get("/:id", validate("param", documentIdParamSchema), (c) => DocumentController.get(c));
+    app.get("/:id", deprecatedByV2, validate("param", documentIdParamSchema), (c) => DocumentController.get(c));
     app.put(
         "/:id",
         requireWorkspaceWrite,

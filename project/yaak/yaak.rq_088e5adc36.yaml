@@ -1,0 +1,24 @@
+type: "http_request"
+model: "http_request"
+id: "rq_088e5adc36"
+createdAt: "2026-01-01T00:00:00"
+updatedAt: "2026-01-01T00:00:00"
+workspaceId: "wk_lexide0001"
+folderId: "fl_dcf6f3fd2c"
+authentication: {}
+authenticationType: null
+body: {}
+bodyType: null
+description: ""
+headers: 
+  - enabled: true
+    name: "Authorization"
+    value: "Bearer ${[access_token]}"
+  - enabled: true
+    name: "X-Workspace-Id"
+    value: "${[workspace_id]}"
+method: "GET"
+name: "GET /documents/:id không tồn tại → 404"
+sortPriority: 27000
+url: "${[base_url]}/api/v1/documents/01950a2c-0000-7000-8000-000000000001"
+urlParameters: []

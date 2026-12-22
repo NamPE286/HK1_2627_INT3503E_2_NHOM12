@@ -54,7 +54,7 @@ function expectedWorkspaceId(request, pathname, response, body) {
         return body.id;
     }
     const workspaceMatch = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)(?:\/members)?$/);
-    const id = pathname === "/api/v1/documents" || pathname.startsWith("/api/v1/documents/")
+    const id = pathname === "/api/v1/documents" || pathname.startsWith("/api/v1/documents/") || pathname.startsWith("/api/v2/documents/")
         ? header(request, "x-workspace-id")?.trim()
         : workspaceMatch?.[1];
     return id && workspaceUuid.test(id) ? id : null;
